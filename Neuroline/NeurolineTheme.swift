@@ -67,6 +67,23 @@ enum NeurolineTheme {
 
 extension Font {
     static func neurolineRounded(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
-        .system(size: size, weight: weight, design: .rounded)
+        let fontName: String
+        switch weight {
+        case .bold:
+            fontName = "Manrope-Bold"
+        case .semibold:
+            fontName = "Manrope-SemiBold"
+        case .medium:
+            fontName = "Manrope-Medium"
+        case .heavy, .black:
+            fontName = "Manrope-ExtraBold"
+        default:
+            fontName = "Manrope-Regular"
+        }
+        return .custom(fontName, size: size)
+    }
+
+    static func neurolineAccentItalic(_ size: CGFloat) -> Font {
+        .custom("InstrumentSerif-Italic", size: size)
     }
 }

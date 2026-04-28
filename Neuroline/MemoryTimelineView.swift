@@ -1,14 +1,11 @@
 import SwiftUI
 
 struct MemoryTimelineView: View {
-    private let entries: [(String, String, String)] = [
-        ("Today", "I felt calmer once I named what was bothering me.", "#today"),
-        ("2h ago", "I felt lighter after saying this out loud.", "#reflection"),
-        ("Yesterday", "I should call mom this weekend.", "#reminder"),
-        ("3 days", "I felt more focused after my morning walk.", "#pattern"),
-        ("Last week", "I want more time for things that give me energy.", "#thought")
-    ]
-    private let hasThoughts = true
+    @StateObject private var viewModel: MemoryTimelineViewModel
+
+    init(thoughtRepository: ThoughtRepository = AppServices.shared.thoughtRepository) {
+        _viewModel = StateObject(wrappedValue: MemoryTimelineViewModel(thoughtRepository: thoughtRepository))
+    }
 
     var body: some View {
         ScrollView(showsIndicators: false) {
@@ -17,22 +14,49 @@ struct MemoryTimelineView: View {
                     .padding(.top, NeurolineTheme.Spacing.screenTop - 8)
                     .padding(.bottom, 16)
 
-                if hasThoughts {
-                    ForEach(Array(entries.enumerated()), id: \.offset) { idx, item in
+                if !viewModel.recentThoughts.isEmpty {
+                    ForEach(Array(viewModel.recentThoughts.enumerated()), id: \.element.id) { idx, item in
                         TimelineEntryView(
-                            time: item.0,
-                            text: item.1,
-                            tag: item.2,
-                            isLast: idx == entries.count - 1
+                            time: relativeTime(for: item.createdAt),
+                            text: item.content,
+                            tag: item.tags.first.map { "#\($0)" } ?? "#thought",
+                            isLast: idx == viewModel.recentThoughts.count - 1
                         )
                     }
                 } else {
-                    NeurolineEmptyStateView(kind: .thoughts)
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Your private timeline will grow here.")
+                            .font(.neurolineRounded(13, weight: .semibold))
+                            .foregroundStyle(NeurolineTheme.Colors.textPrimary)
+                        Text("Start by saying what’s on your mind.")
+                            .font(.neurolineRounded(12, weight: .regular))
+                            .foregroundStyle(NeurolineTheme.Colors.textMuted)
+                    }
+                    .padding(NeurolineTheme.Spacing.cardPadding)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(NeurolineTheme.Colors.surfaceInset)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: NeurolineTheme.Radius.xxLarge, style: .continuous)
+                            .stroke(NeurolineTheme.Colors.borderSubtle, lineWidth: 1)
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: NeurolineTheme.Radius.xxLarge, style: .continuous))
                 }
 
                 Spacer(minLength: 84)
             }
             .padding(.horizontal, NeurolineTheme.Spacing.horizontal)
         }
+        .task {
+            viewModel.loadRecentThoughts()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .thoughtsDidChange)) { _ in
+            viewModel.loadRecentThoughts()
+        }
+    }
+
+    private func relativeTime(for date: Date) -> String {
+        let formatter = RelativeDateTimeFormatter()
+        formatter.unitsStyle = .short
+        return formatter.localizedString(for: date, relativeTo: Date())
     }
 }

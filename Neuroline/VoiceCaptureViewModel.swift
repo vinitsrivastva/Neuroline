@@ -1,0 +1,241 @@
+import Foundation
+import Combine
+
+enum VoiceCaptureState: Equatable {
+    case idle
+    case requestingPermission
+    case preparingModel
+    case recording
+    case transcribing
+    case transcribed
+    case failed(String)
+}
+
+@MainActor
+final class VoiceCaptureViewModel: ObservableObject {
+    @Published var state: VoiceCaptureState = .idle {
+        didSet { syncDerivedState() }
+    }
+    @Published var transcriptText = ""
+    @Published var errorMessage: String?
+    @Published var saveStatusMessage: String?
+    @Published var recordingDuration: TimeInterval = 0
+    @Published var isRecording = false
+    @Published var isTranscribing = false
+    @Published var isPreparingModel = false
+    @Published var isTypedCapturePresented = false
+    @Published var lastAudioURL: URL?
+
+    private let recorderService: VoiceRecorderService
+    private let whisperService: WhisperCppTranscriptionService
+    private let thoughtRepository: ThoughtRepository
+
+    init(
+        recorderService: VoiceRecorderService? = nil,
+        whisperService: WhisperCppTranscriptionService? = nil,
+        thoughtRepository: ThoughtRepository = AppServices.shared.thoughtRepository
+    ) {
+        self.recorderService = recorderService ?? VoiceRecorderService()
+        self.whisperService = whisperService ?? WhisperCppTranscriptionService()
+        self.thoughtRepository = thoughtRepository
+        syncDerivedState()
+    }
+
+    var canTapMic: Bool {
+        !isPreparingModel && !isTranscribing
+    }
+
+    // Recorder audio stays local; whisper.cpp transcription runs on-device.
+    // No network calls and no API keys are used in this flow.
+    func onAppear() {
+        Task {
+            do {
+                try await whisperService.prepare()
+            } catch {
+                errorMessage = mapErrorToMessage(error)
+            }
+        }
+    }
+
+    func handleMicTap() {
+        switch state {
+        case .idle, .transcribed:
+            Task { await startRecording() }
+        case .recording:
+            Task { await stopAndTranscribe() }
+        case .failed:
+            clearError()
+            state = .idle
+            Task { await startRecording() }
+        case .requestingPermission, .preparingModel, .transcribing:
+            break
+        }
+    }
+
+    func startRecording() async {
+        clearError()
+        state = .requestingPermission
+
+        let granted = await recorderService.requestPermission()
+        guard granted else {
+            fail(with: "Microphone access is needed to capture voice thoughts.")
+            return
+        }
+
+        if !(await whisperService.isReady) {
+            state = .preparingModel
+            do {
+                try await whisperService.prepare()
+            } catch {
+                fail(with: mapErrorToMessage(error))
+                return
+            }
+        }
+
+        do {
+            try recorderService.startRecording()
+            transcriptText = ""
+            recordingDuration = 0
+            state = .recording
+            startDurationSync()
+        } catch {
+            fail(with: mapErrorToMessage(error))
+        }
+    }
+
+    func stopAndTranscribe() async {
+        guard state == .recording else { return }
+
+        let audioURL: URL
+        do {
+            audioURL = try recorderService.stopRecording()
+            recordingDuration = recorderService.recordingDuration
+            lastAudioURL = audioURL
+        } catch {
+            fail(with: mapErrorToMessage(error))
+            return
+        }
+
+        state = .transcribing
+        do {
+            let transcript = try await whisperService.transcribe(audioURL: audioURL)
+            transcriptText = transcript
+            state = .transcribed
+            recorderService.deleteRecording(at: audioURL)
+            lastAudioURL = nil
+        } catch {
+            fail(with: mapErrorToMessage(error))
+        }
+    }
+
+    func recordAgain() {
+        if let lastAudioURL {
+            recorderService.deleteRecording(at: lastAudioURL)
+        }
+        transcriptText = ""
+        recordingDuration = 0
+        lastAudioURL = nil
+        clearError()
+        state = .idle
+    }
+
+    func clearError() {
+        errorMessage = nil
+        if case .failed = state {
+            state = .idle
+        }
+    }
+
+    func typeInstead() {
+        isTypedCapturePresented = true
+    }
+
+    func saveThought() {
+        let content = transcriptText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !content.isEmpty else {
+            let message = "I couldn't save this thought locally. Please try again."
+            errorMessage = message
+            state = .failed(message)
+            return
+        }
+
+        saveStatusMessage = nil
+        Task {
+            do {
+                let classification = ThoughtLocalClassifier.classify(content: content)
+                _ = try await thoughtRepository.createThought(
+                    content: content,
+                    source: .voice,
+                    type: classification.type,
+                    tags: classification.tags,
+                    summary: nil,
+                    voiceNote: nil
+                )
+
+                // Option A: transcript-only persistence. Audio is not retained after save.
+                if let lastAudioURL {
+                    recorderService.deleteRecording(at: lastAudioURL)
+                }
+                lastAudioURL = nil
+                saveStatusMessage = "Saved locally."
+                NotificationCenter.default.post(name: .thoughtsDidChange, object: nil)
+            } catch {
+                let message = "I couldn't save this thought locally. Please try again. (\(error.localizedDescription))"
+                errorMessage = message
+                state = .failed(message)
+            }
+        }
+    }
+
+    func formatDuration(_ seconds: TimeInterval) -> String {
+        let total = max(0, Int(seconds.rounded()))
+        let minutes = total / 60
+        let remaining = total % 60
+        return "\(minutes):" + String(format: "%02d", remaining)
+    }
+
+    private func fail(with message: String) {
+        errorMessage = message
+        state = .failed(message)
+    }
+
+    private func startDurationSync() {
+        Task {
+            while state == .recording {
+                recordingDuration = recorderService.recordingDuration
+                try? await Task.sleep(nanoseconds: 200_000_000)
+            }
+        }
+    }
+
+    private func mapErrorToMessage(_ error: Error) -> String {
+        if let recorderError = error as? VoiceRecorderError {
+            return recorderError.errorDescription ?? "Something went wrong while recording. Please try again."
+        }
+
+        if let whisperError = error as? WhisperTranscriptionError {
+            switch whisperError {
+            case .modelMissing:
+                return "On-device transcription model is missing."
+            case .invalidAudioFile:
+                return "That recording could not be read. Please try again."
+            case .emptyTranscript:
+                return "I couldn't hear enough to create a thought. Please try again."
+            case .transcriptionFailed, .modelLoadFailed:
+                return "Something went wrong while transcribing on device. Please try again."
+            }
+        }
+
+        if (error as NSError).domain == NSOSStatusErrorDomain {
+            return "Microphone access is needed to capture voice thoughts."
+        }
+
+        return "Something went wrong while transcribing on device. Please try again."
+    }
+
+    private func syncDerivedState() {
+        isRecording = (state == .recording)
+        isTranscribing = (state == .transcribing)
+        isPreparingModel = (state == .preparingModel)
+    }
+}

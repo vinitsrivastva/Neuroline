@@ -117,6 +117,7 @@ struct TagChip: View {
 
 struct WaveformView: View {
     var bars: Int = 30
+    var isAnimating: Bool = true
     @State private var animate = false
 
     var body: some View {
@@ -136,7 +137,10 @@ struct WaveformView: View {
         }
         .frame(height: 64)
         .onAppear {
-            animate = true
+            animate = isAnimating
+        }
+        .onChange(of: isAnimating) { _, value in
+            animate = value
         }
     }
 
@@ -255,15 +259,17 @@ struct NeurolineEmptyStateView: View {
 }
 
 struct MicrophoneButton: View {
+    var isActive: Bool = false
+    var isDisabled: Bool = false
     @State private var pulse = false
 
     var body: some View {
         ZStack {
             Circle()
-                .stroke(NeurolineTheme.Colors.accentGlow.opacity(0.28), lineWidth: 1)
+                .stroke(NeurolineTheme.Colors.accentGlow.opacity(isDisabled ? 0.12 : 0.28), lineWidth: 1)
                 .frame(width: 86, height: 86)
-                .scaleEffect(pulse ? 1.08 : 0.96)
-                .opacity(pulse ? 0.8 : 0.2)
+                .scaleEffect(isActive ? (pulse ? 1.08 : 0.96) : 1.0)
+                .opacity(isDisabled ? 0.25 : (isActive ? (pulse ? 0.8 : 0.2) : 0.4))
 
             Circle()
                 .fill(NeurolineTheme.Gradients.hero)
@@ -279,10 +285,23 @@ struct MicrophoneButton: View {
                         .font(.system(size: 22, weight: .semibold))
                         .foregroundStyle(.white)
                 }
+                .opacity(isDisabled ? 0.55 : 1.0)
         }
+        .saturation(isDisabled ? 0.4 : 1.0)
         .onAppear {
-            withAnimation(.easeInOut(duration: 1.5).repeatForever(autoreverses: true)) {
-                pulse = true
+            if isActive {
+                withAnimation(.easeInOut(duration: 1.5).repeatForever(autoreverses: true)) {
+                    pulse = true
+                }
+            }
+        }
+        .onChange(of: isActive) { _, value in
+            if value {
+                withAnimation(.easeInOut(duration: 1.5).repeatForever(autoreverses: true)) {
+                    pulse = true
+                }
+            } else {
+                pulse = false
             }
         }
     }

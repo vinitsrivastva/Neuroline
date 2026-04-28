@@ -1,0 +1,58 @@
+import Foundation
+import GRDB
+
+enum NeurolineDatabaseMigrator {
+    static func makeMigrator() -> DatabaseMigrator {
+        var migrator = DatabaseMigrator()
+
+        migrator.registerMigration("create_initial_memory_schema") { db in
+            try db.create(table: "thoughts") { table in
+                table.column("id", .text).primaryKey()
+                table.column("content", .text).notNull()
+                table.column("source", .text).notNull()
+                table.column("type", .text).notNull()
+                table.column("summary", .text)
+                table.column("tags", .text).notNull()
+                table.column("created_at", .integer).notNull()
+                table.column("updated_at", .integer).notNull()
+            }
+
+            try db.create(table: "voice_notes") { table in
+                table.column("id", .text).primaryKey()
+                table.column("thought_id", .text).notNull()
+                    .references("thoughts", onDelete: .cascade)
+                table.column("local_audio_path", .text)
+                table.column("duration_seconds", .double)
+                table.column("created_at", .integer).notNull()
+            }
+
+            try db.create(table: "memory_links") { table in
+                table.column("id", .text).primaryKey()
+                table.column("source_thought_id", .text).notNull()
+                table.column("target_thought_id", .text).notNull()
+                table.column("reason", .text)
+                table.column("confidence", .double)
+                table.column("created_at", .integer).notNull()
+            }
+
+            try db.create(table: "memory_insights") { table in
+                table.column("id", .text).primaryKey()
+                table.column("insight_type", .text).notNull()
+                table.column("title", .text).notNull()
+                table.column("summary", .text).notNull()
+                table.column("evidence_thought_ids", .text).notNull()
+                table.column("confidence", .double)
+                table.column("created_at", .integer).notNull()
+            }
+
+            try db.create(index: "idx_thoughts_created_at", on: "thoughts", columns: ["created_at"])
+            try db.create(index: "idx_thoughts_type", on: "thoughts", columns: ["type"])
+            try db.create(index: "idx_voice_notes_thought_id", on: "voice_notes", columns: ["thought_id"])
+            try db.create(index: "idx_memory_links_source_thought_id", on: "memory_links", columns: ["source_thought_id"])
+            try db.create(index: "idx_memory_links_target_thought_id", on: "memory_links", columns: ["target_thought_id"])
+            try db.create(index: "idx_memory_insights_created_at", on: "memory_insights", columns: ["created_at"])
+        }
+
+        return migrator
+    }
+}
