@@ -9,6 +9,7 @@ struct SemanticRecallView: View {
                 ScreenLabel(text: "ASK NEUROLINE")
                     .padding(.top, NeurolineTheme.Spacing.screenTop - 8)
                     .padding(.bottom, 8)
+                OnDeviceBadge()
 
                 SoftCard(tone: .white) {
                     HStack(spacing: 8) {
@@ -97,11 +98,7 @@ struct SemanticRecallView: View {
                 }
 
                 if let errorMessage = viewModel.errorMessage {
-                    SoftCard(tone: .white) {
-                        Text(errorMessage)
-                            .font(.neurolineRounded(12, weight: .medium))
-                            .foregroundStyle(NeurolineTheme.Colors.textMuted)
-                    }
+                    InlineErrorView(message: errorMessage)
                 }
 
                 if !viewModel.results.isEmpty {

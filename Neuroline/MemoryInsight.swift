@@ -2,9 +2,11 @@ import Foundation
 
 enum MemoryInsightType: String, Codable, Equatable {
     case topTheme
+    case embeddingCluster
     case recurringPattern
     case unfinishedLoop
     case gentleReminder
+    case connectedThread
 }
 
 struct MemoryInsight: Identifiable, Codable, Equatable {

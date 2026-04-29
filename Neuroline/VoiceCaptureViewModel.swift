@@ -1,5 +1,6 @@
 import Foundation
 import Combine
+import UIKit
 
 enum VoiceCaptureState: Equatable {
     case idle
@@ -81,7 +82,7 @@ final class VoiceCaptureViewModel: ObservableObject {
 
         let granted = await recorderService.requestPermission()
         guard granted else {
-            fail(with: "Microphone access is needed to capture voice thoughts.")
+            fail(with: "Microphone access is needed for voice capture.")
             return
         }
 
@@ -188,11 +189,16 @@ final class VoiceCaptureViewModel: ObservableObject {
                 saveStatusMessage = "Saved locally."
                 NotificationCenter.default.post(name: .thoughtsDidChange, object: nil)
             } catch {
-                let message = "I couldn't save this thought locally. Please try again. (\(error.localizedDescription))"
+                let message = "I couldn’t save this locally. Please try again."
                 errorMessage = message
                 state = .failed(message)
             }
         }
+    }
+
+    func openSystemSettings() {
+        guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+        UIApplication.shared.open(url)
     }
 
     func formatDuration(_ seconds: TimeInterval) -> String {
@@ -224,7 +230,7 @@ final class VoiceCaptureViewModel: ObservableObject {
         if let whisperError = error as? WhisperTranscriptionError {
             switch whisperError {
             case .modelMissing:
-                return "On-device transcription model is missing."
+                return "Voice transcription model is missing."
             case .invalidAudioFile:
                 return "That recording could not be read. Please try again."
             case .emptyTranscript:
@@ -235,7 +241,7 @@ final class VoiceCaptureViewModel: ObservableObject {
         }
 
         if (error as NSError).domain == NSOSStatusErrorDomain {
-            return "Microphone access is needed to capture voice thoughts."
+            return "Microphone access is needed for voice capture."
         }
 
         return "Something went wrong while transcribing on device. Please try again."

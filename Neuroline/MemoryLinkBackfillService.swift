@@ -40,7 +40,8 @@ actor MemoryLinkBackfillService {
     }
 
     #if DEBUG
-    func debugRebuildAllLinks(limit: Int = 300) async {
+    @discardableResult
+    func debugRebuildAllLinks(limit: Int = 300) async -> Int {
         do {
             let thoughts = try await thoughtRepository.fetchRecentThoughts(limit: max(limit, 1))
             let totalThoughts = thoughts.count
@@ -58,8 +59,10 @@ actor MemoryLinkBackfillService {
             print("🔗 DEBUG rebuild links deleted: \(deletedLinks)")
             print("🔗 DEBUG rebuild links created: \(linksCreated)")
             print("🔗 DEBUG rebuild links average per thought: \(String(format: "%.2f", average))")
+            return linksCreated
         } catch {
             print("🔗 DEBUG rebuild links failed: \(error.localizedDescription)")
+            return 0
         }
     }
     #endif

@@ -8,6 +8,7 @@ struct ReflectionView: View {
             VStack(alignment: .leading, spacing: 16) {
                 ScreenLabel(text: "THIS MONTH")
                     .padding(.top, NeurolineTheme.Spacing.screenTop - 8)
+                OnDeviceBadge()
 
                 HStack {
                     Text("Reflections from your recent thoughts")
@@ -36,7 +37,7 @@ struct ReflectionView: View {
                             .font(.neurolineRounded(12, weight: .medium))
                             .foregroundStyle(NeurolineTheme.Colors.textSecondary)
                     }
-                } else if viewModel.insights.isEmpty {
+                } else if viewModel.insights.isEmpty, !viewModel.hasEnoughData {
                     SoftCard(tone: .white) {
                         VStack(alignment: .leading, spacing: 6) {
                             Text("Your patterns will appear here.")
@@ -79,16 +80,26 @@ struct ReflectionView: View {
             .padding(.horizontal, NeurolineTheme.Spacing.horizontal)
         }
         .task {
+            #if DEBUG
+            print("🪞 ReflectionView appeared")
+            #endif
             await viewModel.loadInsights()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .thoughtsDidChange)) { _ in
+            Task {
+                await viewModel.refreshInsights()
+            }
         }
     }
 
     private func insightLabel(_ type: MemoryInsightType) -> String {
         switch type {
         case .topTheme: return "Top theme"
+        case .embeddingCluster: return "Connected pattern"
         case .recurringPattern: return "Recurring pattern"
         case .unfinishedLoop: return "Something keeps coming back"
         case .gentleReminder: return "Gentle reminder"
+        case .connectedThread: return "A connected thread"
         }
     }
 }

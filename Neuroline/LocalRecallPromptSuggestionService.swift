@@ -131,6 +131,13 @@ final class LocalRecallPromptSuggestionService: RecallPromptSuggestionService {
                 reason: "top theme insight exists",
                 source: .reflectionInsight
             )
+        case .embeddingCluster:
+            return makeSuggestion(
+                title: "Related memory cluster",
+                query: "Which memories feel closely related lately?",
+                reason: "embedding cluster insight exists",
+                source: .reflectionInsight
+            )
         case .recurringPattern:
             return makeSuggestion(
                 title: "What keeps coming back?",
@@ -150,6 +157,13 @@ final class LocalRecallPromptSuggestionService: RecallPromptSuggestionService {
                 title: "Saved reminders",
                 query: "What reminders did I save?",
                 reason: "gentle reminder insight exists",
+                source: .reflectionInsight
+            )
+        case .connectedThread:
+            return makeSuggestion(
+                title: "Connected thread",
+                query: "Which memories are connected by a common thread?",
+                reason: "connected thread insight exists",
                 source: .reflectionInsight
             )
         }

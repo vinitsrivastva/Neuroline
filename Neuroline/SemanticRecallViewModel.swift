@@ -16,15 +16,18 @@ final class SemanticRecallViewModel: ObservableObject {
     private let semanticRecallEngine: SemanticRecallEngineProtocol
     private let embeddingBackfillService: EmbeddingBackfillServiceProtocol
     private let recallPromptSuggestionService: RecallPromptSuggestionService
+    private let thoughtRepository: ThoughtRepository
 
     init(
         semanticRecallEngine: SemanticRecallEngineProtocol = AppServices.shared.semanticRecallEngine,
         embeddingBackfillService: EmbeddingBackfillServiceProtocol = AppServices.shared.embeddingBackfillService,
-        recallPromptSuggestionService: RecallPromptSuggestionService = AppServices.shared.recallPromptSuggestionService
+        recallPromptSuggestionService: RecallPromptSuggestionService = AppServices.shared.recallPromptSuggestionService,
+        thoughtRepository: ThoughtRepository = AppServices.shared.thoughtRepository
     ) {
         self.semanticRecallEngine = semanticRecallEngine
         self.embeddingBackfillService = embeddingBackfillService
         self.recallPromptSuggestionService = recallPromptSuggestionService
+        self.thoughtRepository = thoughtRepository
     }
 
     func ask() async {
@@ -55,10 +58,12 @@ final class SemanticRecallViewModel: ObservableObject {
                 }
             }
         } catch LocalEmbeddingError.modelMissing {
-            errorMessage = "Local memory model is missing."
+            errorMessage = "Local memory search is unavailable."
+            await runKeywordFallback(query: trimmed)
             statusMessage = nil
         } catch LocalEmbeddingError.modelLoadFailed {
-            errorMessage = "Preparing local memory search…"
+            errorMessage = "Local memory search is unavailable."
+            await runKeywordFallback(query: trimmed)
             statusMessage = nil
         } catch {
             errorMessage = "I couldn’t search your local memories. Please try again."
@@ -96,5 +101,25 @@ final class SemanticRecallViewModel: ObservableObject {
             RecallPromptSuggestion(id: "recent-reflections", title: "Recent reflections", query: "What have I been reflecting on recently?", reason: "fallback", source: .generic),
             RecallPromptSuggestion(id: "saved-reminders", title: "Saved reminders", query: "What reminders did I save?", reason: "fallback", source: .generic)
         ]
+    }
+
+    private func runKeywordFallback(query: String) async {
+        do {
+            let thoughts = try await thoughtRepository.searchThoughts(query: query, limit: 5)
+            let mapped = thoughts.map {
+                VectorSearchResult(
+                    thought: $0,
+                    score: 0.0
+                )
+            }
+            results = []
+            possibleResults = mapped
+            matchQuality = mapped.isEmpty ? .none : .possible
+            if answer == nil {
+                answer = mapped.isEmpty ? "I couldn’t find enough related memories yet." : "I found a few keyword matches while local semantic search is unavailable."
+            }
+        } catch {
+            // Keep original user-safe error message.
+        }
     }
 }

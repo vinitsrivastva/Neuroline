@@ -1,0 +1,30 @@
+import Foundation
+import GRDB
+
+final class DataDeletionService {
+    private let dbQueue: DatabaseQueue
+
+    init(dbQueue: DatabaseQueue = AppServices.shared.database.dbQueue) {
+        self.dbQueue = dbQueue
+    }
+
+    func deleteAllUserData() async throws {
+        try await dbQueue.write { db in
+            try db.execute(sql: "DELETE FROM memory_insights")
+            try db.execute(sql: "DELETE FROM memory_links")
+            try db.execute(sql: "DELETE FROM thought_embeddings")
+            try db.execute(sql: "DELETE FROM voice_notes")
+            try db.execute(sql: "DELETE FROM thoughts")
+        }
+        clearTemporaryVoiceFiles()
+        NotificationCenter.default.post(name: .thoughtsDidChange, object: nil)
+    }
+
+    private func clearTemporaryVoiceFiles() {
+        let temp = FileManager.default.temporaryDirectory
+        guard let files = try? FileManager.default.contentsOfDirectory(at: temp, includingPropertiesForKeys: nil) else { return }
+        for file in files where file.lastPathComponent.hasPrefix("mindline_voice_") && file.pathExtension == "wav" {
+            try? FileManager.default.removeItem(at: file)
+        }
+    }
+}

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct NeurolineMobileAppView: View {
     @State private var selectedPage = 0
+    @State private var isPrivacyPresented = false
 
     var body: some View {
         ZStack {
@@ -9,7 +10,11 @@ struct NeurolineMobileAppView: View {
                 .ignoresSafeArea()
 
             VStack(spacing: 0) {
-                TopAppHeader(title: headerTitle)
+                TopAppHeader(
+                    title: headerTitle,
+                    trailingSystemImage: "gearshape.fill",
+                    trailingAction: { isPrivacyPresented = true }
+                )
 
                 ZStack(alignment: .top) {
                     NeurolineTheme.Gradients.ambient
@@ -55,6 +60,9 @@ struct NeurolineMobileAppView: View {
                 }
             }
             .padding(.bottom, 8)
+        }
+        .sheet(isPresented: $isPrivacyPresented) {
+            PrivacySettingsView()
         }
     }
 

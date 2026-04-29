@@ -3,6 +3,12 @@ import Foundation
 protocol EmbeddingBackfillServiceProtocol {
     func countMissingEmbeddingsForCurrentModel() async throws -> Int
     func backfillMissingEmbeddings(limit: Int) async
+    #if DEBUG
+    func debugBackfillAndRebuildExistingThoughts(
+        memoryLinkBackfillService: MemoryLinkBackfillService,
+        thoughtScanLimit: Int
+    ) async
+    #endif
 }
 
 actor EmbeddingBackfillService: EmbeddingBackfillServiceProtocol {
@@ -78,4 +84,60 @@ actor EmbeddingBackfillService: EmbeddingBackfillServiceProtocol {
             #endif
         }
     }
+
+    #if DEBUG
+    func debugBackfillAndRebuildExistingThoughts(
+        memoryLinkBackfillService: MemoryLinkBackfillService,
+        thoughtScanLimit: Int = 2_000
+    ) async {
+        let placeholderModel = "placeholder-hash-embedding-v1"
+        do {
+            let thoughts = try await thoughtRepository.fetchRecentThoughts(limit: max(1, thoughtScanLimit))
+            var missingEmbeddings = 0
+            var placeholderEmbeddings = 0
+            var currentModelEmbeddings = 0
+            var backfilledCount = 0
+
+            try await embeddingService.prepare()
+
+            for thought in thoughts {
+                let content = thought.content.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !content.isEmpty else { continue }
+
+                let existing = try await embeddingRepository.fetchEmbedding(thoughtId: thought.id)
+                if existing == nil {
+                    missingEmbeddings += 1
+                } else if existing?.model == placeholderModel {
+                    placeholderEmbeddings += 1
+                } else if existing?.model == embeddingService.modelIdentifier {
+                    currentModelEmbeddings += 1
+                }
+
+                if existing?.model != embeddingService.modelIdentifier {
+                    let vector = try await embeddingService.embed(text: content)
+                    guard vector.count == embeddingService.dimensions else { continue }
+                    let replacement = ThoughtEmbedding(
+                        thoughtId: thought.id,
+                        vector: vector,
+                        model: embeddingService.modelIdentifier,
+                        dimensions: embeddingService.dimensions,
+                        createdAt: Date()
+                    )
+                    try await embeddingRepository.upsertEmbedding(replacement)
+                    backfilledCount += 1
+                }
+            }
+
+            let linksRebuiltCount = await memoryLinkBackfillService.debugRebuildAllLinks(limit: max(1, thoughtScanLimit))
+            print("🛠️ DEBUG total thoughts scanned: \(thoughts.count)")
+            print("🛠️ DEBUG missing embeddings: \(missingEmbeddings)")
+            print("🛠️ DEBUG placeholder embeddings: \(placeholderEmbeddings)")
+            print("🛠️ DEBUG current BGE embeddings (\(embeddingService.modelIdentifier)): \(currentModelEmbeddings)")
+            print("🛠️ DEBUG embedding backfilled count: \(backfilledCount)")
+            print("🛠️ DEBUG links rebuilt count: \(linksRebuiltCount)")
+        } catch {
+            print("🛠️ DEBUG embedding backfill + link rebuild failed: \(error.localizedDescription)")
+        }
+    }
+    #endif
 }

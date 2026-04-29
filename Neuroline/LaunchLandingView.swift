@@ -1,13 +1,19 @@
 import SwiftUI
 
 struct AppLaunchRootView: View {
+    @AppStorage(OnboardingStateStore.key) private var hasCompletedOnboarding = false
     @State private var isShowingMainApp = false
 
     var body: some View {
         ZStack {
-            if isShowingMainApp {
+            if isShowingMainApp && hasCompletedOnboarding {
                 NeurolineMobileAppView()
                     .transition(.opacity)
+            } else if isShowingMainApp {
+                OnboardingView {
+                    withAnimation(.easeInOut(duration: 0.25)) {}
+                }
+                .transition(.opacity)
             } else {
                 LaunchLandingView {
                     withAnimation(.easeInOut(duration: 0.35)) {

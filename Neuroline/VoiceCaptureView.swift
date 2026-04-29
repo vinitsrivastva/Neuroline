@@ -16,6 +16,8 @@ struct VoiceCaptureView: View {
         VStack(alignment: .leading, spacing: 0) {
             ScreenLabel(text: labelText)
                 .padding(.top, NeurolineTheme.Spacing.screenTop - 8 + headerTopPadding)
+            OnDeviceBadge()
+                .padding(.top, 10)
 
             mainTextView
                 .padding(.top, 28)
@@ -42,9 +44,17 @@ struct VoiceCaptureView: View {
                     .foregroundStyle(NeurolineTheme.Colors.textMuted)
                     .padding(.top, 24)
             } else if case let .failed(message) = viewModel.state {
-                Text(message)
-                    .font(.neurolineRounded(12, weight: .medium))
-                    .foregroundStyle(NeurolineTheme.Colors.textMuted)
+                InlineErrorView(
+                    message: message,
+                    actionTitle: message.contains("Microphone access") ? "Open Settings" : "Type instead",
+                    action: {
+                        if message.contains("Microphone access") {
+                            viewModel.openSystemSettings()
+                        } else {
+                            viewModel.typeInstead()
+                        }
+                    }
+                )
                     .padding(.top, 24)
             }
 

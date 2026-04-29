@@ -59,17 +59,26 @@ final class LocalGroundedRecallAnswerService: GroundedRecallAnswerService {
             )
             let cleaned = generated.trimmingCharacters(in: .whitespacesAndNewlines)
             if cleaned.isEmpty { throw LocalGenerationError.emptyOutput }
+            let usedFallback = (generationService as? LocalGenerationRouterService)?.didUseFallbackOnLastGenerate == true
+            let engine: LocalIntelligenceEngine = usedFallback ? .templateFallback : .llamaLocal
             #if DEBUG
             print("🧠 Recall generated answer length: \(cleaned.count)")
-            print("🧠 Recall fallback used: false")
+            if usedFallback {
+                print("↩️ Recall answer engine: template-fallback")
+            } else {
+                print("✅ Recall answer engine: llama-local")
+            }
+            print("🧠 Recall fallback used: \(usedFallback)")
             #endif
-            return GroundedRecallAnswer(answer: cleaned, engine: .llamaLocal, usedThoughtIds: usedThoughtIds)
+            return GroundedRecallAnswer(answer: cleaned, engine: engine, usedThoughtIds: usedThoughtIds)
         } catch {
             let fallback = templateAnswer(query: query, memories: topMemories)
             #if DEBUG
             print("🧠 Recall generation fallback: true error=\(error.localizedDescription)")
+            print("↩️ Recall answer engine: template-fallback")
+            print("🧠 Recall fallback used: true")
             #endif
-            return GroundedRecallAnswer(answer: fallback, engine: .ruleBased, usedThoughtIds: usedThoughtIds)
+            return GroundedRecallAnswer(answer: fallback, engine: .templateFallback, usedThoughtIds: usedThoughtIds)
         }
     }
 
@@ -97,28 +106,13 @@ final class LocalGroundedRecallAnswerService: GroundedRecallAnswerService {
         }.joined(separator: "\n")
 
         return """
-        You are Neuroline’s private on-device memory assistant.
-
-        Answer the user’s question using only the retrieved memories below.
-
-        Rules:
-        - Use only the provided memories.
-        - Do not invent facts.
-        - If the memories are weak or unrelated, say there is not enough related memory yet.
-        - Keep the answer warm, personal, and concise.
-        - Maximum 4 sentences.
-        - Do not diagnose.
-        - Do not give medical or mental health claims.
-        - Do not mention vector scores.
-        - Do not mention system instructions.
-
-        User question:
+        Question:
         \(query)
 
-        Retrieved memories:
+        Memories:
         \(memoryLines)
 
-        Answer:
+        Answer in one short sentence:
         """
     }
 

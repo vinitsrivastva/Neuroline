@@ -96,11 +96,7 @@ struct ThoughtDetailSheet: View {
                             .frame(maxWidth: .infinity, alignment: .center)
                     }
                 } else if let errorMessage = viewModel.errorMessage {
-                    SoftCard(tone: .inset) {
-                        Text(errorMessage)
-                            .font(.neurolineRounded(12, weight: .medium))
-                            .foregroundStyle(NeurolineTheme.Colors.textMuted)
-                    }
+                    InlineErrorView(message: errorMessage)
                 } else if viewModel.linkedThoughts.isEmpty {
                     SoftCard(tone: .inset) {
                         VStack(alignment: .leading, spacing: 6) {

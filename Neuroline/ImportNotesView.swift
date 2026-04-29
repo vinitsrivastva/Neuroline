@@ -70,9 +70,7 @@ struct ImportNotesView: View {
                     }
 
                     if let errorMessage {
-                        Text(errorMessage)
-                            .font(.neurolineRounded(12, weight: .medium))
-                            .foregroundStyle(NeurolineTheme.Colors.textMuted)
+                        InlineErrorView(message: errorMessage)
                     }
 
                     if let preview {

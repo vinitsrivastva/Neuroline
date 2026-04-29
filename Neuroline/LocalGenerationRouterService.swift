@@ -4,6 +4,8 @@ final class LocalGenerationRouterService: LocalGenerationService {
     private let primary: LocalGenerationService
     private let fallback: LocalGenerationService
     private var primaryPrepared = false
+    private var primaryUnavailable = false
+    private var usedFallbackOnLastGenerate = false
 
     init(primary: LocalGenerationService, fallback: LocalGenerationService) {
         self.primary = primary
@@ -11,21 +13,31 @@ final class LocalGenerationRouterService: LocalGenerationService {
     }
 
     var modelIdentifier: String {
-        primaryPrepared ? primary.modelIdentifier : fallback.modelIdentifier
+        if primaryPrepared { return primary.modelIdentifier }
+        if primaryUnavailable { return fallback.modelIdentifier }
+        return primary.modelIdentifier
     }
 
     var isReady: Bool {
-        primaryPrepared ? primary.isReady : fallback.isReady
+        primaryPrepared ? primary.isReady : (primaryUnavailable ? fallback.isReady : false)
     }
 
     func prepare() async throws {
+        #if DEBUG
+        print("🧠 Attempting local generation model load")
+        #endif
         do {
             try await primary.prepare()
             primaryPrepared = true
+            primaryUnavailable = false
+            #if DEBUG
+            print("✅ Local generation model ready")
+            #endif
         } catch {
             primaryPrepared = false
+            primaryUnavailable = true
             #if DEBUG
-            print("⚠️ Generative model missing or failed. Using template/rule fallback.")
+            print("⚠️ Local generation model unavailable, using template fallback: \(error.localizedDescription)")
             #endif
             if LocalGenerationRuntimeConfig.allowTemplateFallback {
                 try await fallback.prepare()
@@ -40,8 +52,13 @@ final class LocalGenerationRouterService: LocalGenerationService {
         maxTokens: Int,
         temperature: Double
     ) async throws -> String {
+        usedFallbackOnLastGenerate = false
         if prompt.count > LocalGenerationRuntimeConfig.maxPromptCharacters {
             throw LocalGenerationError.promptTooLong
+        }
+
+        if !primaryPrepared && !primaryUnavailable {
+            try? await prepare()
         }
 
         if primaryPrepared {
@@ -52,12 +69,19 @@ final class LocalGenerationRouterService: LocalGenerationService {
                 print("⚠️ Primary generation failed. fallback=true")
                 #endif
                 if LocalGenerationRuntimeConfig.allowTemplateFallback {
+                    usedFallbackOnLastGenerate = true
+                    primaryUnavailable = true
                     return try await fallback.generate(prompt: prompt, maxTokens: maxTokens, temperature: temperature)
                 }
                 throw error
             }
         }
 
+        usedFallbackOnLastGenerate = true
         return try await fallback.generate(prompt: prompt, maxTokens: maxTokens, temperature: temperature)
+    }
+
+    var didUseFallbackOnLastGenerate: Bool {
+        usedFallbackOnLastGenerate
     }
 }

@@ -15,6 +15,8 @@ struct ScreenLabel: View {
 struct TopAppHeader: View {
     let title: String
     var privacyText: String = "On-device"
+    var trailingSystemImage: String?
+    var trailingAction: (() -> Void)?
 
     var body: some View {
         HStack {
@@ -22,13 +24,20 @@ struct TopAppHeader: View {
                 .font(.neurolineRounded(15, weight: .semibold))
                 .foregroundStyle(NeurolineTheme.Colors.textPrimary.opacity(0.9))
             Spacer()
-            HStack(spacing: 5) {
-                Image(systemName: "lock.fill")
-                    .font(.system(size: 10, weight: .semibold))
-                Text(privacyText)
-                    .font(.neurolineRounded(10, weight: .medium))
+            HStack(spacing: 10) {
+                OnDeviceBadge(label: privacyText)
+                if let trailingSystemImage, let trailingAction {
+                    Button(action: trailingAction) {
+                        Image(systemName: trailingSystemImage)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(NeurolineTheme.Colors.textMuted)
+                            .frame(width: 28, height: 28)
+                            .background(NeurolineTheme.Colors.surfaceInset)
+                            .clipShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                }
             }
-            .foregroundStyle(NeurolineTheme.Colors.textMuted)
         }
         .padding(.horizontal, NeurolineTheme.Spacing.horizontal)
         .padding(.top, 8)

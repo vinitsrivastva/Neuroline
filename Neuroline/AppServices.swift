@@ -121,6 +121,7 @@ final class AppServices {
             )
             self.reflectionInsightEngine = ReflectionInsightEngine(
                 thoughtRepository: thoughtRepository,
+                thoughtEmbeddingRepository: thoughtEmbeddingRepository,
                 memoryLinkRepository: memoryLinkRepository,
                 memoryInsightRepository: memoryInsightRepository,
                 summaryService: reflectionSummaryService
@@ -142,6 +143,15 @@ final class AppServices {
                 await memoryLinkBackfillService.backfillLinks(limit: 25)
             }
             #if DEBUG
+            let runOneTimeDebugEmbeddingAndLinkRebuildOnLaunch = false
+            if runOneTimeDebugEmbeddingAndLinkRebuildOnLaunch {
+                Task.detached(priority: .utility) { [embeddingBackfillService, memoryLinkBackfillService] in
+                    await embeddingBackfillService.debugBackfillAndRebuildExistingThoughts(
+                        memoryLinkBackfillService: memoryLinkBackfillService,
+                        thoughtScanLimit: 2_000
+                    )
+                }
+            }
             let runDebugMemoryLinkRebuildOnLaunch = false
             if runDebugMemoryLinkRebuildOnLaunch {
                 Task.detached(priority: .utility) { [memoryLinkBackfillService] in
@@ -152,7 +162,15 @@ final class AppServices {
             #if DEBUG
             print("🧠 Embedding runtime:", localEmbeddingService.modelIdentifier)
             print("📦 Embedding model identifier:", localEmbeddingService.modelIdentifier)
-            print("🧠 Generation runtime:", localGenerationService.modelIdentifier)
+            Task.detached(priority: .utility) { [localGenerationService] in
+                do {
+                    try await localGenerationService.prepare()
+                    print("🧠 Generation runtime:", localGenerationService.modelIdentifier)
+                } catch {
+                    print("⚠️ Generation prepare failed:", error.localizedDescription)
+                    print("🧠 Generation runtime:", localGenerationService.modelIdentifier)
+                }
+            }
             if localEmbeddingService.dimensions > 0 {
                 print("📐 Embedding dimensions:", localEmbeddingService.dimensions)
             } else {
