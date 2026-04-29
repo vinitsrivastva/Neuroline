@@ -8,9 +8,14 @@ final class TypedThoughtCaptureViewModel: ObservableObject {
     @Published var errorMessage: String?
 
     private let thoughtRepository: ThoughtRepository
+    private let thoughtEnrichmentEngine: ThoughtEnrichmentEngine
 
-    init(thoughtRepository: ThoughtRepository = AppServices.shared.thoughtRepository) {
+    init(
+        thoughtRepository: ThoughtRepository = AppServices.shared.thoughtRepository,
+        thoughtEnrichmentEngine: ThoughtEnrichmentEngine = AppServices.shared.thoughtEnrichmentEngine
+    ) {
         self.thoughtRepository = thoughtRepository
+        self.thoughtEnrichmentEngine = thoughtEnrichmentEngine
     }
 
     var trimmedText: String {
@@ -30,15 +35,20 @@ final class TypedThoughtCaptureViewModel: ObservableObject {
 
         do {
             let content = trimmedText
-            let classification = ThoughtLocalClassifier.classify(content: content)
-            _ = try await thoughtRepository.createThought(
+            let savedThought = try await thoughtRepository.createThought(
                 content: content,
                 source: .text,
-                type: classification.type,
-                tags: classification.tags,
+                type: .thought,
+                tags: [],
                 summary: nil,
                 voiceNote: nil
             )
+            #if DEBUG
+            print("Saved thought id=\(savedThought.id) source=\(savedThought.source.rawValue) type=\(savedThought.type.rawValue) tags=\(savedThought.tags.joined(separator: ",")) createdAt=\(savedThought.createdAt.timeIntervalSince1970)")
+            #endif
+            Task {
+                await thoughtEnrichmentEngine.enrichThought(savedThought)
+            }
             NotificationCenter.default.post(name: .thoughtsDidChange, object: nil)
             text = ""
             return true

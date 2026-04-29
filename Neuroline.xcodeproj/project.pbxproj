@@ -10,6 +10,8 @@
 		B9A2016B3CC4A10000F0AA11 /* Frameworks/whisper.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = B9A2016A3CC4A10000F0AA11 /* Frameworks/whisper.xcframework */; };
 		B9A2016C3CC4A10000F0AA11 /* Frameworks/whisper.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = B9A2016A3CC4A10000F0AA11 /* Frameworks/whisper.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		B9A2016E3CC4A10000F0AA11 /* Models in Resources */ = {isa = PBXBuildFile; fileRef = B9A2016F3CC4A10000F0AA11 /* Models */; };
+		B9A201703CC4A10000F0AA11 /* Frameworks/llama.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = B9A201713CC4A10000F0AA11 /* Frameworks/llama.xcframework */; };
+		B9A201723CC4A10000F0AA11 /* Frameworks/llama.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = B9A201713CC4A10000F0AA11 /* Frameworks/llama.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		C1A000013CC4B20000F0AA11 /* GRDB in Frameworks */ = {isa = PBXBuildFile; productRef = C1A000003CC4B20000F0AA11 /* GRDB */; };
 /* End PBXBuildFile section */
 
@@ -38,6 +40,7 @@
 			dstSubfolderSpec = 10;
 			files = (
 				B9A2016C3CC4A10000F0AA11 /* Frameworks/whisper.xcframework in Embed Frameworks */,
+				B9A201723CC4A10000F0AA11 /* Frameworks/llama.xcframework in Embed Frameworks */,
 			);
 			name = "Embed Frameworks";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -50,6 +53,7 @@
 		B0DB14C22FA08D1600F5CD75 /* NeurolineUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = NeurolineUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		B9A2016A3CC4A10000F0AA11 /* Frameworks/whisper.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = Frameworks/whisper.xcframework; sourceTree = "<group>"; };
 		B9A2016F3CC4A10000F0AA11 /* Models */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Models; sourceTree = "<group>"; };
+		B9A201713CC4A10000F0AA11 /* Frameworks/llama.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = Frameworks/llama.xcframework; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -89,6 +93,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				C1A000013CC4B20000F0AA11 /* GRDB in Frameworks */,
+				B9A201703CC4A10000F0AA11 /* Frameworks/llama.xcframework in Frameworks */,
 				B9A2016B3CC4A10000F0AA11 /* Frameworks/whisper.xcframework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -116,6 +121,7 @@
 				B0DB14A12FA08D1500F5CD75 /* Neuroline */,
 				B0DB14BB2FA08D1600F5CD75 /* NeurolineTests */,
 				B0DB14C52FA08D1600F5CD75 /* NeurolineUITests */,
+				B9A201713CC4A10000F0AA11 /* Frameworks/llama.xcframework */,
 				B9A2016A3CC4A10000F0AA11 /* Frameworks/whisper.xcframework */,
 				B9A2016F3CC4A10000F0AA11 /* Models */,
 				B0DB14A02FA08D1500F5CD75 /* Products */,

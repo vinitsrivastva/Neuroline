@@ -12,6 +12,7 @@ enum ThoughtType: String, Codable, Equatable {
     case decision
     case reminder
     case idea
+    case intention
 }
 
 struct Thought: Codable, Identifiable, Equatable {

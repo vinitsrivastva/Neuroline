@@ -61,9 +61,15 @@ struct NeurolineMobileAppView: View {
     private var headerTitle: String {
         switch selectedPage {
         case 0:
-            return "Neuroline"
+            return "Voice Capture"
+        case 1:
+            return "Memory Timeline"
+        case 2:
+            return "Semantic Recall"
+        case 3:
+            return "Reflection"
         default:
-            return "Today"
+            return "Neuroline"
         }
     }
 }

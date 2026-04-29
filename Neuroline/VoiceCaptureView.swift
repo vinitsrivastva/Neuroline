@@ -152,7 +152,7 @@ struct VoiceCaptureView: View {
         case .preparingModel:
             return "Preparing private on-device transcription..."
         case .recording:
-            return "Speak naturally. Mindline is listening on device."
+            return "Speak naturally. Neuroline is listening on device."
         case .transcribing:
             return "Turning your voice into a private thought..."
         case .transcribed:

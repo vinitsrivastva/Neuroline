@@ -154,6 +154,7 @@ struct TimelineEntryView: View {
     let time: String
     let text: String
     let tag: String
+    var footerText: String? = nil
     let isLast: Bool
 
     var body: some View {
@@ -192,6 +193,11 @@ struct TimelineEntryView: View {
                 Text(tag)
                     .font(.neurolineRounded(11, weight: .medium))
                     .foregroundStyle(NeurolineTheme.Colors.primary.opacity(0.75))
+                if let footerText {
+                    Text(footerText)
+                        .font(.neurolineRounded(11, weight: .regular))
+                        .foregroundStyle(NeurolineTheme.Colors.textMuted)
+                }
             }
             .padding(.bottom, 12)
         }

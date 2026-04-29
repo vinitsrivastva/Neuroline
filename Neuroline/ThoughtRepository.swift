@@ -16,8 +16,25 @@ protocol ThoughtRepository {
     ) async throws -> Thought
 
     func fetchThought(id: String) async throws -> Thought?
+    func fetchThoughts(ids: [String]) async throws -> [Thought]
     func fetchRecentThoughts(limit: Int) async throws -> [Thought]
     func fetchThoughts(from startDate: Date, to endDate: Date) async throws -> [Thought]
+    func searchThoughts(query: String, limit: Int) async throws -> [Thought]
+    func fetchThoughtsByTag(_ tag: String, limit: Int) async throws -> [Thought]
+    func fetchThoughtsByType(_ type: ThoughtType, limit: Int) async throws -> [Thought]
+    func updateThought(
+        id: String,
+        content: String,
+        type: ThoughtType,
+        tags: [String]
+    ) async throws -> Thought
+    func updateThoughtType(id: String, type: ThoughtType) async throws
+    func updateThoughtTags(id: String, tags: [String]) async throws
+    func updateThoughtTypeAndTags(
+        id: String,
+        type: ThoughtType,
+        tags: [String]
+    ) async throws
     func updateThought(_ thought: Thought) async throws
     func deleteThought(id: String) async throws
 }

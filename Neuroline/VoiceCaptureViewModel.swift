@@ -29,15 +29,18 @@ final class VoiceCaptureViewModel: ObservableObject {
     private let recorderService: VoiceRecorderService
     private let whisperService: WhisperCppTranscriptionService
     private let thoughtRepository: ThoughtRepository
+    private let thoughtEnrichmentEngine: ThoughtEnrichmentEngine
 
     init(
         recorderService: VoiceRecorderService? = nil,
         whisperService: WhisperCppTranscriptionService? = nil,
-        thoughtRepository: ThoughtRepository = AppServices.shared.thoughtRepository
+        thoughtRepository: ThoughtRepository = AppServices.shared.thoughtRepository,
+        thoughtEnrichmentEngine: ThoughtEnrichmentEngine = AppServices.shared.thoughtEnrichmentEngine
     ) {
         self.recorderService = recorderService ?? VoiceRecorderService()
         self.whisperService = whisperService ?? WhisperCppTranscriptionService()
         self.thoughtRepository = thoughtRepository
+        self.thoughtEnrichmentEngine = thoughtEnrichmentEngine
         syncDerivedState()
     }
 
@@ -162,15 +165,20 @@ final class VoiceCaptureViewModel: ObservableObject {
         saveStatusMessage = nil
         Task {
             do {
-                let classification = ThoughtLocalClassifier.classify(content: content)
-                _ = try await thoughtRepository.createThought(
+                let savedThought = try await thoughtRepository.createThought(
                     content: content,
                     source: .voice,
-                    type: classification.type,
-                    tags: classification.tags,
+                    type: .thought,
+                    tags: [],
                     summary: nil,
                     voiceNote: nil
                 )
+                #if DEBUG
+                print("Saved thought id=\(savedThought.id) source=\(savedThought.source.rawValue) type=\(savedThought.type.rawValue) tags=\(savedThought.tags.joined(separator: ",")) createdAt=\(savedThought.createdAt.timeIntervalSince1970)")
+                #endif
+                Task {
+                    await thoughtEnrichmentEngine.enrichThought(savedThought)
+                }
 
                 // Option A: transcript-only persistence. Audio is not retained after save.
                 if let lastAudioURL {

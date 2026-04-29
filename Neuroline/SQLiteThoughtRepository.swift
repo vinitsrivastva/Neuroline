@@ -77,6 +77,28 @@ final class SQLiteThoughtRepository: ThoughtRepository {
         }
     }
 
+    func fetchThoughts(ids: [String]) async throws -> [Thought] {
+        guard !ids.isEmpty else { return [] }
+
+        let placeholders = Array(repeating: "?", count: ids.count).joined(separator: ", ")
+        var statementArgs = StatementArguments()
+        for id in ids {
+            statementArgs += [id]
+        }
+
+        let thoughts = try await runRead { db in
+            let rows = try Row.fetchAll(
+                db,
+                sql: "SELECT * FROM thoughts WHERE id IN (\(placeholders))",
+                arguments: statementArgs
+            )
+            return rows.map(self.makeThought(from:))
+        }
+
+        let byId = Dictionary(uniqueKeysWithValues: thoughts.map { ($0.id, $0) })
+        return ids.compactMap { byId[$0] }
+    }
+
     func fetchRecentThoughts(limit: Int) async throws -> [Thought] {
         try await runRead { db in
             let rows = try Row.fetchAll(
@@ -103,6 +125,68 @@ final class SQLiteThoughtRepository: ThoughtRepository {
         }
     }
 
+    func searchThoughts(query: String, limit: Int) async throws -> [Thought] {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            return try await fetchRecentThoughts(limit: limit)
+        }
+
+        let wildcard = "%\(trimmed.lowercased())%"
+        return try await runRead { db in
+            // TODO: Upgrade to SQLite FTS5 after basic local search is stable.
+            let rows = try Row.fetchAll(
+                db,
+                sql: """
+                SELECT * FROM thoughts
+                WHERE lower(content) LIKE ?
+                   OR lower(COALESCE(summary, '')) LIKE ?
+                   OR lower(tags) LIKE ?
+                   OR lower(type) LIKE ?
+                ORDER BY created_at DESC
+                LIMIT ?
+                """,
+                arguments: [wildcard, wildcard, wildcard, wildcard, limit]
+            )
+            return rows.map(self.makeThought(from:))
+        }
+    }
+
+    func fetchThoughtsByTag(_ tag: String, limit: Int) async throws -> [Thought] {
+        let trimmed = tag.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return [] }
+        let wildcard = "%\(trimmed.lowercased())%"
+
+        return try await runRead { db in
+            let rows = try Row.fetchAll(
+                db,
+                sql: """
+                SELECT * FROM thoughts
+                WHERE lower(tags) LIKE ?
+                ORDER BY created_at DESC
+                LIMIT ?
+                """,
+                arguments: [wildcard, limit]
+            )
+            return rows.map(self.makeThought(from:))
+        }
+    }
+
+    func fetchThoughtsByType(_ type: ThoughtType, limit: Int) async throws -> [Thought] {
+        try await runRead { db in
+            let rows = try Row.fetchAll(
+                db,
+                sql: """
+                SELECT * FROM thoughts
+                WHERE type = ?
+                ORDER BY created_at DESC
+                LIMIT ?
+                """,
+                arguments: [type.rawValue, limit]
+            )
+            return rows.map(self.makeThought(from:))
+        }
+    }
+
     func updateThought(_ thought: Thought) async throws {
         try await runWrite { db in
             try db.execute(
@@ -124,8 +208,100 @@ final class SQLiteThoughtRepository: ThoughtRepository {
         }
     }
 
+    func updateThought(
+        id: String,
+        content: String,
+        type: ThoughtType,
+        tags: [String]
+    ) async throws -> Thought {
+        let now = Date()
+        try await runWrite { db in
+            try db.execute(
+                sql: """
+                UPDATE thoughts
+                SET content = ?, type = ?, tags = ?, updated_at = ?
+                WHERE id = ?
+                """,
+                arguments: [
+                    content,
+                    type.rawValue,
+                    self.encodeTags(tags),
+                    Self.toUnixMillis(now),
+                    id
+                ]
+            )
+        }
+        guard let updated = try await fetchThought(id: id) else {
+            throw NSError(domain: "SQLiteThoughtRepository", code: 404, userInfo: [NSLocalizedDescriptionKey: "Updated thought not found"])
+        }
+        return updated
+    }
+
+    func updateThoughtType(id: String, type: ThoughtType) async throws {
+        try await runWrite { db in
+            try db.execute(
+                sql: """
+                UPDATE thoughts
+                SET type = ?, updated_at = ?
+                WHERE id = ?
+                """,
+                arguments: [
+                    type.rawValue,
+                    Self.toUnixMillis(Date()),
+                    id
+                ]
+            )
+        }
+    }
+
+    func updateThoughtTags(id: String, tags: [String]) async throws {
+        try await runWrite { db in
+            try db.execute(
+                sql: """
+                UPDATE thoughts
+                SET tags = ?, updated_at = ?
+                WHERE id = ?
+                """,
+                arguments: [
+                    self.encodeTags(tags),
+                    Self.toUnixMillis(Date()),
+                    id
+                ]
+            )
+        }
+    }
+
+    func updateThoughtTypeAndTags(
+        id: String,
+        type: ThoughtType,
+        tags: [String]
+    ) async throws {
+        try await runWrite { db in
+            try db.execute(
+                sql: """
+                UPDATE thoughts
+                SET type = ?, tags = ?, updated_at = ?
+                WHERE id = ?
+                """,
+                arguments: [
+                    type.rawValue,
+                    self.encodeTags(tags),
+                    Self.toUnixMillis(Date()),
+                    id
+                ]
+            )
+        }
+    }
+
     func deleteThought(id: String) async throws {
         try await runWrite { db in
+            try db.execute(
+                sql: """
+                DELETE FROM memory_links
+                WHERE source_thought_id = ? OR target_thought_id = ?
+                """,
+                arguments: [id, id]
+            )
             try db.execute(sql: "DELETE FROM thoughts WHERE id = ?", arguments: [id])
         }
     }

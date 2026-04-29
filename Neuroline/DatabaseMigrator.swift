@@ -53,6 +53,33 @@ enum NeurolineDatabaseMigrator {
             try db.create(index: "idx_memory_insights_created_at", on: "memory_insights", columns: ["created_at"])
         }
 
+        migrator.registerMigration("add_thought_embeddings_table") { db in
+            try db.create(table: "thought_embeddings") { table in
+                table.column("thought_id", .text).primaryKey()
+                    .references("thoughts", onDelete: .cascade)
+                table.column("embedding", .blob).notNull()
+                table.column("model", .text).notNull()
+                table.column("dimensions", .integer).notNull()
+                table.column("created_at", .integer).notNull()
+            }
+
+            try db.create(index: "idx_thought_embeddings_model", on: "thought_embeddings", columns: ["model"])
+            try db.create(index: "idx_thought_embeddings_created_at", on: "thought_embeddings", columns: ["created_at"])
+        }
+
+        migrator.registerMigration("add_unique_memory_links_index") { db in
+            try db.create(
+                index: "idx_memory_links_source_target_unique",
+                on: "memory_links",
+                columns: ["source_thought_id", "target_thought_id"],
+                unique: true
+            )
+        }
+
+        migrator.registerMigration("add_memory_insights_type_index") { db in
+            try db.create(index: "idx_memory_insights_insight_type", on: "memory_insights", columns: ["insight_type"])
+        }
+
         return migrator
     }
 }
