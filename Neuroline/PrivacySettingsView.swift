@@ -3,6 +3,11 @@ import SwiftUI
 struct PrivacySettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @StateObject private var viewModel = PrivacySettingsViewModel()
+    let showsDoneButton: Bool
+
+    init(showsDoneButton: Bool = true) {
+        self.showsDoneButton = showsDoneButton
+    }
 
     var body: some View {
         NavigationStack {
@@ -59,6 +64,11 @@ struct PrivacySettingsView: View {
                         }
                     }
 
+                    Text("Appearance")
+                        .font(.neurolineRounded(11, weight: .semibold))
+                        .foregroundStyle(NeurolineTheme.Colors.textMuted)
+                    AppearanceSettingsView()
+                    
                     Text("Storage")
                         .font(.neurolineRounded(11, weight: .semibold))
                         .foregroundStyle(NeurolineTheme.Colors.textMuted)
@@ -134,8 +144,10 @@ struct PrivacySettingsView: View {
             .navigationTitle("Privacy & Local AI")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") { dismiss() }
+                if showsDoneButton {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Done") { dismiss() }
+                    }
                 }
             }
             .task {

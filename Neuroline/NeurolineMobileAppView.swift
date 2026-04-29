@@ -1,83 +1,56 @@
 import SwiftUI
 
 struct NeurolineMobileAppView: View {
-    @State private var selectedPage = 0
-    @State private var isPrivacyPresented = false
+    @State private var selectedPage: MainScreen = .capture
 
     var body: some View {
-        ZStack {
-            NeurolineTheme.Colors.appBackground
-                .ignoresSafeArea()
+        let tabContainer = TabView(selection: $selectedPage) {
+            Tab("Capture", systemImage: "mic.fill", value: .capture) {
+                VoiceCaptureMemoryOS()
+            }
 
-            VStack(spacing: 0) {
-                TopAppHeader(
-                    title: headerTitle,
-                    trailingSystemImage: "gearshape.fill",
-                    trailingAction: { isPrivacyPresented = true }
-                )
+            Tab("Timeline", systemImage: "timeline.selection", value: .timeline) {
+                MemoryStreamView()
+            }
 
-                ZStack(alignment: .top) {
-                    NeurolineTheme.Gradients.ambient
-                        .frame(height: 180)
-                        .allowsHitTesting(false)
-
-                    TabView(selection: $selectedPage) {
-                        VoiceCaptureView()
-                            .tag(0)
-                        MemoryTimelineView()
-                            .tag(1)
-                        SemanticRecallView()
-                            .tag(2)
-                        ReflectionView()
-                            .tag(3)
+            Tab("Reflection", systemImage: "sparkles", value: .reflection) {
+                ReflectionMemoryOS(onOpenSettings: {
+                    withAnimation(.timingCurve(0.16, 1, 0.3, 1, duration: NeurolineTheme.Motion.pager)) {
+                        selectedPage = .settings
                     }
-                    .tabViewStyle(.page(indexDisplayMode: .never))
-                    .animation(.timingCurve(0.16, 1, 0.3, 1, duration: NeurolineTheme.Motion.slow), value: selectedPage)
-                }
-                .background(NeurolineTheme.Colors.screenSurface)
+                })
             }
 
-            if selectedPage != 0 {
-                VStack {
-                    Spacer()
-                    HStack {
-                        Spacer()
-                        QuickCaptureButton {
-                            withAnimation(.timingCurve(0.16, 1, 0.3, 1, duration: NeurolineTheme.Motion.pager)) {
-                                selectedPage = 0
-                            }
-                        }
-                    }
-                    .padding(.trailing, NeurolineTheme.Spacing.horizontal)
-                    .padding(.bottom, 54)
-                }
+            Tab("Settings", systemImage: "gearshape.fill", value: .settings) {
+                PrivacySettingsView(showsDoneButton: false)
             }
-        }
-        .safeAreaInset(edge: .bottom) {
-            PagerDotsView(count: 4, active: selectedPage) { index in
-                withAnimation(.timingCurve(0.16, 1, 0.3, 1, duration: NeurolineTheme.Motion.pager)) {
-                    selectedPage = index
-                }
-            }
-            .padding(.bottom, 8)
-        }
-        .sheet(isPresented: $isPrivacyPresented) {
-            PrivacySettingsView()
-        }
-    }
 
-    private var headerTitle: String {
-        switch selectedPage {
-        case 0:
-            return "Voice Capture"
-        case 1:
-            return "Memory Timeline"
-        case 2:
-            return "Semantic Recall"
-        case 3:
-            return "Reflection"
-        default:
-            return "Neuroline"
+            if #available(iOS 26.0, *) {
+                Tab("Recall", systemImage: "magnifyingglass", value: .recall, role: .search) {
+                    SemanticRecallMemoryOS()
+                }
+            } else {
+                Tab("Recall", systemImage: "magnifyingglass", value: .recall) {
+                    SemanticRecallMemoryOS()
+                }
+            }
         }
+
+        Group {
+            if #available(iOS 26.0, *) {
+                tabContainer
+            } else {
+                tabContainer
+            }
+        }
+        .animation(.timingCurve(0.16, 1, 0.3, 1, duration: NeurolineTheme.Motion.slow), value: selectedPage)
     }
+}
+
+private enum MainScreen: Hashable {
+    case capture
+    case timeline
+    case reflection
+    case settings
+    case recall
 }

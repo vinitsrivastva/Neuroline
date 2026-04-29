@@ -122,6 +122,26 @@ private struct LaunchLandingView: View {
                 .buttonStyle(.plain)
                 .padding(.top, 24)
                 .padding(.bottom, 42)
+
+#if DEBUG
+                Button {
+                    UserDefaults.standard.set(false, forKey: OnboardingStateStore.key)
+                } label: {
+                    Text("Reset onboarding")
+                        .font(.neurolineRounded(12, weight: .semibold))
+                        .foregroundStyle(Color.white.opacity(0.65))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(Color.white.opacity(0.08))
+                        .overlay(
+                            Capsule()
+                                .stroke(Color.white.opacity(0.2), lineWidth: 1)
+                        )
+                        .clipShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 10)
+#endif
             }
         }
     }
