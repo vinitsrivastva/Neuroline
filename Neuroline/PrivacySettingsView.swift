@@ -6,6 +6,8 @@ struct PrivacySettingsView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let showsDoneButton: Bool
 
+    @State private var showProSheet = false
+
     init(showsDoneButton: Bool = true) {
         self.showsDoneButton = showsDoneButton
     }
@@ -17,6 +19,9 @@ struct PrivacySettingsView: View {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: NeurolineMemoryOS.Spacing.lg) {
                     header
+
+                    // Neuroline Pro upgrade entry
+                    proUpgradeCard
 
                     memoryOSCard {
                         VStack(alignment: .leading, spacing: NeurolineMemoryOS.Spacing.md) {
@@ -123,6 +128,12 @@ struct PrivacySettingsView: View {
                 .padding(.top, NeurolineMemoryOS.Spacing.xxxl)
             }
         }
+        .sheet(isPresented: $showProSheet) {
+            NeurolineProView(
+                onContinueFree: { showProSheet = false },
+                onDismiss: { showProSheet = false }
+            )
+        }
         .task { await viewModel.load() }
         .alert("Delete all local data?", isPresented: $viewModel.showDeleteConfirmation) {
             Button("Cancel", role: .cancel) {}
@@ -133,6 +144,97 @@ struct PrivacySettingsView: View {
             Text("This removes your thoughts, imports, memories, embeddings, links, and reflections from this device. This cannot be undone.")
         }
     }
+
+    // MARK: - Pro Upgrade Card
+
+    private var proUpgradeCard: some View {
+        Button {
+            showProSheet = true
+        } label: {
+            HStack(spacing: 14) {
+                // Compact memory orb
+                ZStack {
+                    Circle()
+                        .fill(
+                            RadialGradient(
+                                colors: [
+                                    NeurolineMemoryOS.Colors.cognitiveGlow.opacity(0.3),
+                                    .clear
+                                ],
+                                center: .center,
+                                startRadius: 0,
+                                endRadius: 22
+                            )
+                        )
+                        .frame(width: 44, height: 44)
+                        .blur(radius: 6)
+
+                    Circle()
+                        .fill(
+                            LinearGradient(
+                                colors: [
+                                    NeurolineMemoryOS.Colors.neuralViolet,
+                                    NeurolineMemoryOS.Colors.memoryBlue.opacity(0.8)
+                                ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                        .frame(width: 36, height: 36)
+
+                    Image(systemName: "sparkles")
+                        .font(.neurolineRounded(14, weight: .semibold))
+                        .foregroundStyle(.white)
+                }
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Neuroline Pro")
+                        .font(NeurolineMemoryOS.Typography.cardTitle())
+                        .foregroundStyle(NeurolineMemoryOS.Colors.textPrimary)
+                    Text("Unlock your full private memory layer")
+                        .font(NeurolineMemoryOS.Typography.caption())
+                        .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
+                }
+
+                Spacer()
+
+                Image(systemName: "chevron.right")
+                    .font(.neurolineRounded(12, weight: .semibold))
+                    .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
+            }
+            .padding(NeurolineMemoryOS.Spacing.lg)
+            .background(
+                LinearGradient(
+                    colors: [
+                        NeurolineMemoryOS.Colors.neuralViolet.opacity(0.08),
+                        NeurolineMemoryOS.Colors.memoryBlue.opacity(0.04)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.lg, style: .continuous)
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: [
+                                NeurolineMemoryOS.Colors.neuralViolet.opacity(0.35),
+                                NeurolineMemoryOS.Colors.border
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 1
+                    )
+            )
+            .clipShape(RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.lg, style: .continuous))
+        }
+        .buttonStyle(MemoryButtonStyle())
+        .accessibilityLabel("Neuroline Pro — Unlock your full private memory layer")
+        .accessibilityHint("Opens the pricing screen")
+    }
+
+    // MARK: - Header
 
     private var header: some View {
         HStack(alignment: .top) {

@@ -1,32 +1,42 @@
 import SwiftUI
 
+// MARK: - App Launch Root View
+// Coordinates: Splash → Onboarding (every launch) → Main App
+
 struct AppLaunchRootView: View {
-    @State private var isShowingMainApp = false
-    @State private var hasFinishedOnboardingThisLaunch = false
+    @State private var splashDone = false
+    @State private var onboardingDone = false
 
     var body: some View {
         ZStack {
-            if isShowingMainApp && hasFinishedOnboardingThisLaunch {
+            if splashDone && onboardingDone {
                 NeurolineMobileAppView()
                     .transition(.opacity)
-            } else if isShowingMainApp {
+                    .zIndex(0)
+            } else if splashDone {
                 OnboardingView {
-                    withAnimation(.easeInOut(duration: 0.25)) {
-                        hasFinishedOnboardingThisLaunch = true
+                    withAnimation(.easeInOut(duration: 0.3)) {
+                        onboardingDone = true
                     }
                 }
                 .transition(.opacity)
+                .zIndex(1)
             } else {
                 LaunchLandingView {
                     withAnimation(.easeInOut(duration: 0.35)) {
-                        isShowingMainApp = true
+                        splashDone = true
                     }
                 }
                 .transition(.opacity)
+                .zIndex(2)
             }
         }
+        .animation(.easeInOut(duration: 0.3), value: splashDone)
+        .animation(.easeInOut(duration: 0.3), value: onboardingDone)
     }
 }
+
+// MARK: - Launch Landing (Splash) View
 
 private struct LaunchLandingView: View {
     let onContinue: () -> Void

@@ -1,242 +1,265 @@
 import SwiftUI
 
-// MARK: - Main Onboarding View
-// Premium 5-screen onboarding flow with fluidic Memory OS design
+// MARK: - Onboarding View
+// 5-screen premium experience shown on every launch.
+// Calls onFinish when the user skips or completes the flow.
 
 struct OnboardingView: View {
-    @AppStorage(OnboardingStateStore.key) private var hasCompletedOnboarding = false
+    let onFinish: () -> Void
+
     @StateObject private var appearanceManager = AppearanceManager.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    
     @State private var currentPage = 0
-    @State private var titleOpacity: Double = 0
-    @State private var subtitleOpacity: Double = 0
-    @State private var visualOpacity: Double = 0
-    
-    let onFinish: () -> Void
-    
-    private let pages: [(title: String, subtitle: String)] = [
-        (
-            title: "Your private memory layer",
-            subtitle: "Capture thoughts, ideas, reminders, and reflections before they disappear."
-        ),
-        (
-            title: "Speak or type what's on your mind",
-            subtitle: "Turn fleeting thoughts into searchable memories with voice or text capture."
-        ),
-        (
-            title: "Ask your memory anything",
-            subtitle: "Neuroline recalls related thoughts by meaning, not just exact words."
-        ),
-        (
-            title: "Notice what keeps coming back",
-            subtitle: "Private reflections help you see patterns across your thoughts over time."
-        ),
-        (
-            title: "Private by design",
-            subtitle: "Your memories stay on your iPhone. Voice, recall, and reflections run on device."
-        )
-    ]
-    
+
+    private let totalPages = 5
+
+    // Subtle per-page canvas tint — keeps backgrounds cohesive, not jarring
+    private var pageTint: Color {
+        switch currentPage {
+        case 0: return NeurolineMemoryOS.Colors.cognitiveGlow.opacity(0.05)
+        case 1: return NeurolineMemoryOS.Colors.memoryBlue.opacity(0.04)
+        case 2: return NeurolineMemoryOS.Colors.neuralViolet.opacity(0.05)
+        case 3: return Color(red: 0.76, green: 0.58, blue: 0.96).opacity(0.04)
+        case 4: return NeurolineMemoryOS.Colors.neuralViolet.opacity(0.03)
+        default: return .clear
+        }
+    }
+
     var body: some View {
         ZStack {
-            // Fluidic background
+            // Layer 1: fluidic canvas background
             FluidicMemoryBackground()
-            
+
+            // Layer 2: per-page accent tint (animated)
+            pageTint
+                .ignoresSafeArea()
+                .animation(
+                    reduceMotion ? .none : .easeInOut(duration: 0.7),
+                    value: currentPage
+                )
+
+            // Layer 3: swipeable page content
+            TabView(selection: $currentPage) {
+                ForEach(0..<totalPages, id: \.self) { index in
+                    OnboardingPageContent(
+                        index: index,
+                        currentPage: currentPage,
+                        reduceMotion: reduceMotion
+                    )
+                    .tag(index)
+                }
+            }
+            .tabViewStyle(.page(indexDisplayMode: .never))
+            .ignoresSafeArea()
+
+            // Layer 4: controls overlay (never part of swipe area)
             VStack(spacing: 0) {
-                // Skip button (top-right)
+                // Skip — top right
                 HStack {
                     Spacer()
-                    
                     Button {
-                        completeOnboarding()
+                        completeOnboarding(withSuccess: false)
                     } label: {
                         Text("Skip")
                             .font(NeurolineMemoryOS.Typography.caption())
                             .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
                             .padding(.horizontal, 16)
                             .padding(.vertical, 8)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(MemoryButtonStyle())
                 }
                 .padding(.horizontal, NeurolineMemoryOS.Spacing.xl)
-                .padding(.top, NeurolineMemoryOS.Spacing.xxl)
-                
-                Spacer(minLength: 40)
-                
-                // Animated visual for current page
-                Group {
-                    switch currentPage {
-                    case 0:
-                        MemoryOrbVisual()
-                    case 1:
-                        VoiceCaptureVisual()
-                    case 2:
-                        RecallPreviewVisual()
-                    case 3:
-                        ReflectionPreviewVisual()
-                    case 4:
-                        PrivacyVisual()
-                    default:
-                        EmptyView()
+                .padding(.top, NeurolineMemoryOS.Spacing.sm)
+
+                Spacer()
+
+                // Indicator + primary CTA
+                VStack(spacing: NeurolineMemoryOS.Spacing.lg) {
+                    OnboardingPageIndicator(
+                        currentPage: currentPage,
+                        totalPages: totalPages
+                    ) { index in
+                        navigateTo(index)
                     }
-                }
-                .opacity(visualOpacity)
-                
-                Spacer(minLength: 40)
-                
-                // Title and subtitle
-                VStack(spacing: NeurolineMemoryOS.Spacing.md) {
-                    Text(pages[currentPage].title)
-                        .font(NeurolineMemoryOS.Typography.screenTitle())
-                        .foregroundStyle(NeurolineMemoryOS.Colors.textPrimary)
-                        .multilineTextAlignment(.center)
-                        .lineLimit(3)
-                        .minimumScaleFactor(0.8)
-                        .opacity(titleOpacity)
-                    
-                    Text(pages[currentPage].subtitle)
-                        .font(NeurolineMemoryOS.Typography.body())
-                        .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
-                        .multilineTextAlignment(.center)
-                        .lineSpacing(4)
-                        .opacity(subtitleOpacity)
-                }
-                .padding(.horizontal, NeurolineMemoryOS.Spacing.xxl)
-                .frame(height: 140, alignment: .top)
-                
-                Spacer(minLength: 24)
-                
-                // Premium page indicator
-                OnboardingPageIndicator(
-                    currentPage: currentPage,
-                    totalPages: pages.count
-                ) { index in
-                    withAnimation(
-                        reduceMotion ? .none : .spring(response: 0.5, dampingFraction: 0.8)
+
+                    OnboardingButton(
+                        title: currentPage == totalPages - 1
+                            ? "Start using Neuroline"
+                            : "Continue",
+                        style: .primary
                     ) {
-                        currentPage = index
-                    }
-                    animatePageChange()
-                }
-                .padding(.bottom, NeurolineMemoryOS.Spacing.lg)
-                
-                // Continue / Get Started button
-                OnboardingButton(
-                    title: currentPage == pages.count - 1 ? "Start using Neuroline" : "Continue",
-                    style: .primary
-                ) {
-                    if currentPage < pages.count - 1 {
-                        withAnimation(
-                            reduceMotion ? .none : .spring(response: 0.5, dampingFraction: 0.8)
-                        ) {
-                            currentPage += 1
-                        }
-                        animatePageChange()
-                    } else {
-                        completeOnboarding()
+                        handleContinue()
                     }
                 }
                 .padding(.horizontal, NeurolineMemoryOS.Spacing.xl)
-                .padding(.bottom, NeurolineMemoryOS.Spacing.xl)
+                .padding(.bottom, NeurolineMemoryOS.Spacing.xxl)
             }
         }
         .preferredColorScheme(appearanceManager.currentMode.colorScheme)
-        .onAppear {
-            animatePageChange()
-        }
-        .onChange(of: currentPage) { _ in
-            animatePageChange()
-        }
-        .gesture(
-            DragGesture()
-                .onEnded { gesture in
-                    handleSwipe(gesture: gesture)
-                }
-        )
     }
-    
-    // MARK: - Helper Methods
-    
-    private func completeOnboarding() {
-        hasCompletedOnboarding = true
-        onFinish()
-    }
-    
-    private func animatePageChange() {
-        guard !reduceMotion else {
-            titleOpacity = 1
-            subtitleOpacity = 1
-            visualOpacity = 1
-            return
-        }
-        
-        // Fade out
-        withAnimation(.easeOut(duration: 0.2)) {
-            titleOpacity = 0
-            subtitleOpacity = 0
-            visualOpacity = 0
-        }
-        
-        // Fade in with stagger
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-            withAnimation(.easeIn(duration: 0.4)) {
-                visualOpacity = 1
+
+    // MARK: - Actions
+
+    private func handleContinue() {
+        if currentPage < totalPages - 1 {
+            if !reduceMotion {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
             }
-            
-            withAnimation(.easeIn(duration: 0.3).delay(0.1)) {
-                titleOpacity = 1
-            }
-            
-            withAnimation(.easeIn(duration: 0.3).delay(0.2)) {
-                subtitleOpacity = 1
-            }
-        }
-    }
-    
-    private func handleSwipe(gesture: DragGesture.Value) {
-        let horizontalAmount = gesture.translation.width
-        let verticalAmount = abs(gesture.translation.height)
-        
-        // Only respond to mostly horizontal swipes
-        guard abs(horizontalAmount) > 50, abs(horizontalAmount) > verticalAmount else {
-            return
-        }
-        
-        if horizontalAmount < 0 {
-            // Swipe left - next page
-            if currentPage < pages.count - 1 {
-                withAnimation(
-                    reduceMotion ? .none : .spring(response: 0.5, dampingFraction: 0.8)
-                ) {
-                    currentPage += 1
-                }
+            withAnimation(reduceMotion ? .none : NeurolineMemoryOS.Motion.springGentle) {
+                currentPage += 1
             }
         } else {
-            // Swipe right - previous page
-            if currentPage > 0 {
-                withAnimation(
-                    reduceMotion ? .none : .spring(response: 0.5, dampingFraction: 0.8)
-                ) {
-                    currentPage -= 1
+            completeOnboarding(withSuccess: true)
+        }
+    }
+
+    private func navigateTo(_ index: Int) {
+        withAnimation(reduceMotion ? .none : NeurolineMemoryOS.Motion.springGentle) {
+            currentPage = index
+        }
+    }
+
+    private func completeOnboarding(withSuccess: Bool) {
+        if withSuccess && !reduceMotion {
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+        }
+        onFinish()
+    }
+}
+
+// MARK: - Onboarding Page Content
+// Each page manages its own text animation and triggers visual re-creation on revisit.
+
+private struct OnboardingPageContent: View {
+    let index: Int
+    let currentPage: Int
+    let reduceMotion: Bool
+
+    @State private var showContent = false
+    @State private var visualKey = UUID() // changing this forces the visual to re-create
+
+    private static let pages: [(title: String, subtitle: String)] = [
+        (
+            "Your private memory layer",
+            "Capture thoughts, ideas, reminders, and reflections before they disappear."
+        ),
+        (
+            "Speak or type what's on your mind",
+            "Turn fleeting thoughts into searchable memories with voice or text capture."
+        ),
+        (
+            "Ask your memory anything",
+            "Neuroline recalls related thoughts by meaning, not just exact words."
+        ),
+        (
+            "Notice what keeps coming back",
+            "Private reflections help you see patterns across your thoughts over time."
+        ),
+        (
+            "Private by design",
+            "Your memories stay on your iPhone. Voice, recall, and reflections run on device."
+        )
+    ]
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Spacer().frame(minHeight: 90) // headroom for the Skip button
+
+            // Animated visual — keyed so re-visits replay the animation
+            pageVisual
+                .id(visualKey)
+                .opacity(showContent ? 1 : 0)
+                .scaleEffect(showContent ? 1 : 0.92)
+                .animation(
+                    reduceMotion
+                        ? .none
+                        : .spring(response: 0.6, dampingFraction: 0.82).delay(0.06),
+                    value: showContent
+                )
+
+            Spacer().frame(minHeight: 20, maxHeight: 40)
+
+            // Title + subtitle
+            VStack(spacing: NeurolineMemoryOS.Spacing.md) {
+                Text(Self.pages[index].title)
+                    .font(NeurolineMemoryOS.Typography.screenTitle())
+                    .foregroundStyle(NeurolineMemoryOS.Colors.textPrimary)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(3)
+                    .minimumScaleFactor(0.8)
+                    .opacity(showContent ? 1 : 0)
+                    .offset(y: showContent ? 0 : 18)
+                    .animation(
+                        reduceMotion
+                            ? .none
+                            : .spring(response: 0.65, dampingFraction: 0.82).delay(0.16),
+                        value: showContent
+                    )
+
+                Text(Self.pages[index].subtitle)
+                    .font(NeurolineMemoryOS.Typography.body())
+                    .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .lineSpacing(4)
+                    .opacity(showContent ? 1 : 0)
+                    .offset(y: showContent ? 0 : 12)
+                    .animation(
+                        reduceMotion
+                            ? .none
+                            : .spring(response: 0.65, dampingFraction: 0.82).delay(0.24),
+                        value: showContent
+                    )
+            }
+            .padding(.horizontal, NeurolineMemoryOS.Spacing.xxl)
+
+            Spacer().frame(minHeight: 180) // clearance for the indicator + button overlay
+        }
+        .onAppear {
+            if currentPage == index {
+                showContent = true
+            }
+        }
+        .onChange(of: currentPage) { newPage in
+            if newPage == index {
+                // Reset then re-animate on revisit
+                showContent = false
+                visualKey = UUID()
+                DispatchQueue.main.async {
+                    withAnimation(reduceMotion ? .none : .spring(response: 0.6, dampingFraction: 0.82)) {
+                        showContent = true
+                    }
+                }
+            } else {
+                withAnimation(reduceMotion ? .none : .easeOut(duration: 0.18)) {
+                    showContent = false
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private var pageVisual: some View {
+        switch index {
+        case 0: MemoryOrbVisual()
+        case 1: VoiceCaptureVisual()
+        case 2: RecallPreviewVisual()
+        case 3: ReflectionPreviewVisual()
+        case 4: PrivacyVisual()
+        default: EmptyView()
         }
     }
 }
 
 // MARK: - Onboarding Button
 
-enum OnboardingButtonStyle {
-    case primary
-    case secondary
-}
+enum OnboardingButtonStyle { case primary, secondary }
 
 struct OnboardingButton: View {
     let title: String
     let style: OnboardingButtonStyle
     let action: () -> Void
-    
+
     var body: some View {
         Button(action: action) {
             Text(title)
@@ -244,104 +267,65 @@ struct OnboardingButton: View {
                 .foregroundStyle(textColor)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 16)
-                .background(background)
-                .overlay(overlay)
+                .background(buttonBackground)
+                .overlay(buttonOverlay)
                 .clipShape(RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.xl, style: .continuous))
-                .shadow(
-                    color: shadowColor,
-                    radius: shadowRadius,
-                    x: 0,
-                    y: shadowY
-                )
+                .shadow(color: shadowColor, radius: shadowRadius, x: 0, y: shadowY)
         }
         .buttonStyle(MemoryButtonStyle())
+        .accessibilityLabel(title)
     }
-    
-    // MARK: - Computed Properties
-    
+
     private var textColor: Color {
-        switch style {
-        case .primary:
-            return .white
-        case .secondary:
-            return NeurolineMemoryOS.Colors.textSecondary
-        }
+        style == .primary ? .white : NeurolineMemoryOS.Colors.textSecondary
     }
-    
+
     @ViewBuilder
-    private var background: some View {
-        switch style {
-        case .primary:
+    private var buttonBackground: some View {
+        if style == .primary {
             LinearGradient(
-                colors: [
-                    NeurolineMemoryOS.Colors.neuralViolet,
-                    NeurolineMemoryOS.Colors.memoryBlue
-                ],
+                colors: [NeurolineMemoryOS.Colors.neuralViolet, NeurolineMemoryOS.Colors.memoryBlue],
                 startPoint: .leading,
                 endPoint: .trailing
             )
-        case .secondary:
+        } else {
             NeurolineMemoryOS.Colors.surfaceElevated
         }
     }
-    
+
     @ViewBuilder
-    private var overlay: some View {
-        switch style {
-        case .primary:
-            RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.xl, style: .continuous)
-                .strokeBorder(
-                    LinearGradient(
-                        colors: [
-                            .white.opacity(0.3),
-                            .white.opacity(0.1)
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    ),
-                    lineWidth: 1.5
-                )
-        case .secondary:
-            RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.xl, style: .continuous)
-                .strokeBorder(NeurolineMemoryOS.Colors.border, lineWidth: 1)
+    private var buttonOverlay: some View {
+        let shape = RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.xl, style: .continuous)
+        if style == .primary {
+            shape.strokeBorder(
+                LinearGradient(
+                    colors: [.white.opacity(0.35), .white.opacity(0.10)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                ),
+                lineWidth: 1.5
+            )
+        } else {
+            shape.strokeBorder(NeurolineMemoryOS.Colors.border, lineWidth: 1)
         }
     }
-    
+
     private var shadowColor: Color {
-        switch style {
-        case .primary:
-            return NeurolineMemoryOS.Colors.neuralViolet.opacity(0.3)
-        case .secondary:
-            return NeurolineMemoryOS.Elevation.card().0
-        }
+        style == .primary
+            ? NeurolineMemoryOS.Colors.neuralViolet.opacity(0.35)
+            : NeurolineMemoryOS.Elevation.card().0
     }
-    
-    private var shadowRadius: CGFloat {
-        switch style {
-        case .primary:
-            return 16
-        case .secondary:
-            return NeurolineMemoryOS.Elevation.card().1
-        }
-    }
-    
-    private var shadowY: CGFloat {
-        switch style {
-        case .primary:
-            return 6
-        case .secondary:
-            return NeurolineMemoryOS.Elevation.card().3
-        }
-    }
+    private var shadowRadius: CGFloat { style == .primary ? 18 : NeurolineMemoryOS.Elevation.card().1 }
+    private var shadowY: CGFloat { style == .primary ? 6 : NeurolineMemoryOS.Elevation.card().3 }
 }
 
-// MARK: - Debug Reset Helper
+// MARK: - Debug Helpers
 
 #if DEBUG
 extension OnboardingView {
     static func resetOnboarding() {
         UserDefaults.standard.set(false, forKey: OnboardingStateStore.key)
-        print("🔄 Onboarding reset - will show on next launch")
+        print("🔄 Onboarding reset — will show on next launch")
     }
 }
 #endif

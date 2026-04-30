@@ -1,93 +1,91 @@
 import SwiftUI
 
 // MARK: - Premium Onboarding Page Indicator
-// Tappable, expressive page indicator for onboarding flow
+// Five tappable steps that mirror the Neuroline screen switcher aesthetic.
 
 struct OnboardingPageIndicator: View {
     let currentPage: Int
     let totalPages: Int
     let onSelect: (Int) -> Void
-    
+
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    
-    private let pageLabels = [
-        (icon: "sparkles", label: "Memory"),
-        (icon: "mic.fill", label: "Capture"),
-        (icon: "magnifyingglass", label: "Recall"),
-        (icon: "chart.line.uptrend.xyaxis", label: "Patterns"),
-        (icon: "lock.shield.fill", label: "Private")
+
+    private let steps: [(icon: String, label: String)] = [
+        ("sparkles",              "Memory"),
+        ("mic.fill",              "Capture"),
+        ("magnifyingglass",       "Recall"),
+        ("chart.line.uptrend.xyaxis", "Patterns"),
+        ("lock.shield.fill",      "Private")
     ]
-    
+
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 4) {
             ForEach(0..<totalPages, id: \.self) { index in
-                pageButton(index: index)
+                stepButton(index: index)
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
         .background(
             Capsule()
-                .fill(NeurolineMemoryOS.Colors.surfaceElevated.opacity(0.9))
-                .background(.ultraThinMaterial)
+                .fill(NeurolineMemoryOS.Colors.surfaceElevated.opacity(0.92))
+                .background(.ultraThinMaterial, in: Capsule())
         )
         .overlay(
             Capsule()
-                .strokeBorder(NeurolineMemoryOS.Colors.border.opacity(0.6), lineWidth: 1)
+                .strokeBorder(NeurolineMemoryOS.Colors.border.opacity(0.55), lineWidth: 1)
         )
         .shadow(
-            color: NeurolineMemoryOS.Elevation.card().0,
-            radius: 12,
-            x: 0,
-            y: 4
+            color: NeurolineMemoryOS.Colors.shadowColor,
+            radius: 12, x: 0, y: 4
         )
+        .accessibilityElement(children: .contain)
     }
-    
-    private func pageButton(index: Int) -> some View {
+
+    private func stepButton(index: Int) -> some View {
         let isActive = index == currentPage
-        let page = pageLabels[index]
-        
+        let step = steps[index]
+
         return Button {
             onSelect(index)
         } label: {
             VStack(spacing: 3) {
-                // Icon
                 ZStack {
+                    // Active background pill
                     if isActive {
-                        Circle()
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
                             .fill(
                                 LinearGradient(
                                     colors: [
-                                        NeurolineMemoryOS.Colors.neuralViolet.opacity(0.15),
-                                        NeurolineMemoryOS.Colors.memoryBlue.opacity(0.1)
+                                        NeurolineMemoryOS.Colors.neuralViolet.opacity(0.18),
+                                        NeurolineMemoryOS.Colors.memoryBlue.opacity(0.10)
                                     ],
                                     startPoint: .topLeading,
                                     endPoint: .bottomTrailing
                                 )
                             )
-                            .frame(width: 28, height: 28)
+                            .frame(width: 30, height: 26)
                     }
-                    
-                    Image(systemName: page.icon)
-                        .font(.neurolineRounded(isActive ? 13 : 11, weight: isActive ? .semibold : .medium))
+
+                    Image(systemName: step.icon)
+                        .font(.neurolineRounded(isActive ? 12 : 10, weight: isActive ? .semibold : .medium))
                         .foregroundStyle(
                             isActive
                                 ? NeurolineMemoryOS.Colors.neuralViolet
                                 : NeurolineMemoryOS.Colors.textTertiary
                         )
                 }
-                .frame(height: 28)
-                
-                // Label
-                Text(page.label)
-                    .font(.neurolineRounded(isActive ? 9 : 8, weight: isActive ? .semibold : .medium))
+                .frame(width: 30, height: 26)
+
+                Text(step.label)
+                    .font(.neurolineRounded(isActive ? 8.5 : 7.5, weight: isActive ? .semibold : .medium))
                     .foregroundStyle(
                         isActive
                             ? NeurolineMemoryOS.Colors.textPrimary
                             : NeurolineMemoryOS.Colors.textTertiary
                     )
             }
-            .frame(width: 44)
+            .frame(width: 46)
             .contentShape(Rectangle())
         }
         .buttonStyle(OnboardingPageButtonStyle())
@@ -95,6 +93,8 @@ struct OnboardingPageIndicator: View {
             reduceMotion ? .none : NeurolineMemoryOS.Motion.spring,
             value: currentPage
         )
+        .accessibilityLabel("\(step.label), step \(index + 1) of \(totalPages)")
+        .accessibilityAddTraits(isActive ? [.isSelected] : [])
     }
 }
 
@@ -103,7 +103,7 @@ struct OnboardingPageIndicator: View {
 struct OnboardingPageButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.9 : 1.0)
-            .animation(.easeInOut(duration: 0.15), value: configuration.isPressed)
+            .scaleEffect(configuration.isPressed ? 0.88 : 1.0)
+            .animation(.easeInOut(duration: 0.14), value: configuration.isPressed)
     }
 }
