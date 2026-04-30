@@ -13,7 +13,6 @@ struct ReflectionMemoryOS: View {
     @State private var headerVisible = false
     @State private var heroVisible = false
     @State private var cardsVisible = false
-    @State private var refreshAngle: Double = 0
     @State private var showProUpgrade = false
 
     // MARK: - Body
@@ -81,12 +80,7 @@ struct ReflectionMemoryOS: View {
             }
         }
         .onChange(of: viewModel.isGenerating) { _, generating in
-            if generating {
-                withAnimation(.linear(duration: 0.85).repeatForever(autoreverses: false)) {
-                    refreshAngle = 360
-                }
-            } else {
-                refreshAngle = 0
+            if !generating {
                 withAnimation(reduceMotion ? .none : .spring(response: 0.55, dampingFraction: 0.82)) {
                     cardsVisible = true
                 }
@@ -162,7 +156,13 @@ struct ReflectionMemoryOS: View {
                 HStack(spacing: 6) {
                     Image(systemName: "arrow.clockwise")
                         .font(.neurolineRounded(11, weight: .semibold))
-                        .rotationEffect(.degrees(refreshAngle))
+                        .rotationEffect(.degrees(viewModel.isGenerating ? 360 : 0))
+                        .animation(
+                            viewModel.isGenerating
+                                ? .linear(duration: 0.85).repeatForever(autoreverses: false)
+                                : .linear(duration: 0),
+                            value: viewModel.isGenerating
+                        )
 
                     Text(viewModel.isGenerating ? "Reflecting…" : "Refresh")
                         .font(NeurolineMemoryOS.Typography.caption())

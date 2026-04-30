@@ -340,9 +340,15 @@ struct VoiceCaptureMemoryOS: View {
                 withAnimation(NeurolineMemoryOS.Motion.spring) { viewModel.saveThought() }
             } label: {
                 HStack(spacing: 7) {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.neurolineRounded(14, weight: .semibold))
-                    Text("Save Thought")
+                    if viewModel.isSavingThought {
+                        ProgressView()
+                            .tint(.white.opacity(0.92))
+                            .scaleEffect(0.85)
+                    } else {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.neurolineRounded(14, weight: .semibold))
+                    }
+                    Text(viewModel.isSavingThought ? "Saving..." : "Save Thought")
                         .font(NeurolineMemoryOS.Typography.bodyMedium())
                 }
                 .foregroundStyle(.white)
@@ -365,6 +371,7 @@ struct VoiceCaptureMemoryOS: View {
                 .shadow(color: NeurolineMemoryOS.Colors.neuralViolet.opacity(0.38), radius: 14, x: 0, y: 6)
             }
             .buttonStyle(MemoryButtonStyle())
+            .disabled(viewModel.isSavingThought)
 
             Button {
                 withAnimation(NeurolineMemoryOS.Motion.spring) { viewModel.recordAgain() }

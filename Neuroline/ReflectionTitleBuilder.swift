@@ -10,42 +10,12 @@ enum ReflectionTitleBuilder {
 
     static func titleForTopTags(_ tags: [String]) -> String {
         let normalized = tags.map { $0.lowercased() }
-        if has(normalized, "family", "mom") {
-            return "Family has been on your mind"
-        }
-        if has(normalized, "rest", "energy", "sleep") {
-            return "Rest keeps returning"
-        }
-        if has(normalized, "walking", "clarity", "quiet", "focus") {
-            return "Clarity after movement"
-        }
-        if has(normalized, "startup", "creativity", "idea", "build") {
-            return "Building keeps returning"
-        }
-        if has(normalized, "work", "career") {
-            return "Work is taking space"
-        }
-        return "A few early signals"
+        return dynamicTitleFromSignals(tags: normalized, repeatedWords: [], evidenceCount: max(2, normalized.count))
     }
 
     static func summaryForTopTags(_ tags: [String]) -> String {
         let normalized = tags.map { $0.lowercased() }
-        if has(normalized, "family", "mom") {
-            return "A few recent thoughts include family-related reminders and follow-ups."
-        }
-        if has(normalized, "rest", "energy", "sleep") {
-            return "Several related thoughts point toward taking a break, slowing down, or needing more space."
-        }
-        if has(normalized, "walking", "clarity", "quiet", "focus") {
-            return "A few memories connect walking or quiet mornings with feeling clearer."
-        }
-        if has(normalized, "startup", "creativity", "idea", "build") {
-            return "Recent thoughts point toward building, creating, or exploring new ideas."
-        }
-        if has(normalized, "work", "career") {
-            return "Work and career-related thoughts have appeared more than once recently."
-        }
-        return "Your recent thoughts are starting to form a private memory trail."
+        return dynamicSummaryFromSignals(tags: normalized, repeatedWords: [], snippets: [], evidenceCount: max(2, normalized.count))
     }
 
     private static func has(_ tags: [String], _ words: String...) -> Bool {
@@ -67,28 +37,28 @@ enum ReflectionTitleBuilder {
         switch theme {
         case .family:
             return (
-                "Family has been on your mind",
-                "A few recent memories include family-related reminders and follow-ups."
+                "Family check-ins keep resurfacing",
+                "Several recent thoughts mention family reminders or follow-ups."
             )
         case .rest:
             return (
-                "Rest keeps returning",
-                "Several related thoughts point toward taking a break, slowing down, or needing more space."
+                "Rest and slowing down repeat",
+                "A few recent thoughts mention fatigue, rest, or needing more space."
             )
         case .clarity:
             return (
                 "Quiet moments bring clarity",
-                "A few memories connect walking or quiet mornings with feeling clearer."
+                "Recent entries connect quiet moments or movement with clearer thinking."
             )
         case .work:
             return (
-                "Work is taking space",
-                "Work and career-related thoughts have appeared more than once recently."
+                "Work follow-ups keep appearing",
+                "Several entries point to unfinished work items and follow-ups."
             )
         case .startup:
             return (
-                "Building keeps returning",
-                "Recent thoughts point toward building, creating, or exploring new ideas."
+                "Planning and building keep returning",
+                "A few recent thoughts revisit ideas, planning, and next steps."
             )
         case .reminder:
             return (
@@ -102,9 +72,60 @@ enum ReflectionTitleBuilder {
             )
         case .unknown:
             return (
-                "A connected thread",
-                "A few recent thoughts appear closely related."
+                "A gentle pattern is forming",
+                "A few recent thoughts appear related and may be worth revisiting."
             )
         }
+    }
+
+    static func dynamicTitleFromSignals(
+        tags: [String],
+        repeatedWords: [String],
+        evidenceCount: Int
+    ) -> String {
+        let merged = tags + repeatedWords
+        if has(merged, "family", "mom", "dad", "parents", "home") {
+            return evidenceCount >= 3 ? "Family check-ins keep resurfacing" : "Family reminders are resurfacing"
+        }
+        if has(merged, "work", "career", "job", "meeting", "deadline", "followup", "follow-up") {
+            return "Work follow-ups are clustering"
+        }
+        if has(merged, "rest", "sleep", "tired", "break", "slow", "pause", "recovery") {
+            return "Rest and slowing down repeat"
+        }
+        if has(merged, "health", "recovery", "energy") {
+            return "A thread around recovery"
+        }
+        if has(merged, "walk", "walking", "clarity", "quiet", "focus") {
+            return "Quiet moments bring clarity"
+        }
+        if has(merged, "plan", "planning", "followup", "follow-up", "todo", "next") {
+            return "Planning and follow-up keep returning"
+        }
+        if evidenceCount >= 3 {
+            return "Several thoughts point to a thread"
+        }
+        return "A gentle pattern is forming"
+    }
+
+    static func dynamicSummaryFromSignals(
+        tags: [String],
+        repeatedWords: [String],
+        snippets: [String],
+        evidenceCount: Int
+    ) -> String {
+        let merged = tags + repeatedWords
+        let topSignals = Array(Set(merged)).prefix(3)
+        if !topSignals.isEmpty {
+            let label = topSignals.joined(separator: ", ")
+            return "Several recent thoughts mention \(label), suggesting a recurring thread."
+        }
+        if let snippet = snippets.first, !snippet.isEmpty {
+            return "Recent entries repeatedly point toward \(snippet)."
+        }
+        if evidenceCount >= 3 {
+            return "Several recent entries point toward a recurring thread."
+        }
+        return "A few related entries suggest an emerging pattern."
     }
 }

@@ -38,22 +38,38 @@ final class LlamaReflectionSummaryService: ReflectionSummaryService {
             repeatedWords: repeatedWords
         )
         let prompt = """
-        Return only JSON. No markdown. No explanation.
+        You write one reflection insight for a private memory app.
+        Use only the memories below.
+        Return only valid JSON.
+        No markdown.
+        No explanation outside JSON.
+        Do not diagnose.
+        Do not give advice.
+        Do not use therapy language.
+        Do not invent facts.
+        Do not mention AI, model, embeddings, or scores.
+        Avoid generic titles like "Family is on your mind" and "A connected thread" when evidence is specific.
 
-        Format:
-        {"title":"short title","summary":"short summary"}
+        Write:
+        - a short title under 8 words
+        - a calm summary under 28 words
+        - a user-facing insight type
+
+        Allowed typeLabel values:
+        - Recurring pattern
+        - Connected thread
+        - Unfinished loop
+        - Top theme
+        - Gentle signal
+
+        Return exactly:
+        {"title":"short specific title","summary":"one calm grounded sentence","typeLabel":"Recurring pattern"}
 
         Rules:
         - Use the theme hints and evidence.
         - Be specific.
-        - Do not say "thought", "theme", "pattern", or "linked memories" unless necessary.
         - Do not use ellipses.
-        - Do not list raw tags.
-        - Do not mention models, embeddings, vectors, clusters, or scores.
-        - No diagnosis.
-        - No advice.
-        - Title max 8 words.
-        - Summary max 28 words.
+        - Do not use technical words.
 
         Theme hints:
         \(themeHints.joined(separator: ", "))
@@ -233,7 +249,8 @@ final class LlamaReflectionSummaryService: ReflectionSummaryService {
         #endif
         let titleValid = ReflectionInsightValidator.isValidTitle(finalTitle, summary: finalSummary, type: type) && finalTitle.split(separator: " ").count <= 8
         let summaryValid = ReflectionInsightValidator.isValidSummary(finalSummary, type: type) && finalSummary.split(separator: " ").count <= 28
-        let qualityValid = titleValid && summaryValid
+        let titleIsGeneric = ReflectionInsightValidator.isOverlyGenericTitle(finalTitle)
+        let qualityValid = titleValid && summaryValid && !titleIsGeneric
         #if DEBUG
         print("🪞 Reflection validation success: \(qualityValid)")
         print("🪞 Reflection quality validation success: \(qualityValid)")
@@ -300,7 +317,25 @@ final class LlamaReflectionSummaryService: ReflectionSummaryService {
             #endif
             return MemoryInsightDraft(title: fallback.title, summary: fallback.summary, engine: .ruleBased)
         }
-        return MemoryInsightDraft(title: draftTitle, summary: draftSummary, engine: .ruleBased)
+        let snippets = evidenceThoughts.map { thought in
+            thought.content
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .split(separator: ".")
+                .first
+                .map(String.init) ?? ""
+        }
+        let dynamicTitle = ReflectionTitleBuilder.dynamicTitleFromSignals(
+            tags: tags,
+            repeatedWords: repeatedWords,
+            evidenceCount: evidenceThoughts.count
+        )
+        let dynamicSummary = ReflectionTitleBuilder.dynamicSummaryFromSignals(
+            tags: tags,
+            repeatedWords: repeatedWords,
+            snippets: snippets,
+            evidenceCount: evidenceThoughts.count
+        )
+        return MemoryInsightDraft(title: dynamicTitle, summary: dynamicSummary, engine: .ruleBased)
     }
 
     private func fallbackReason(from error: Error) -> String {

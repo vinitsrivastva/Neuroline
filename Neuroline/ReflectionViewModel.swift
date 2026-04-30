@@ -12,6 +12,8 @@ final class ReflectionViewModel: ObservableObject {
     private let memoryInsightRepository: MemoryInsightRepository
     private let reflectionInsightEngine: ReflectionInsightEngine
     private let thoughtRepository: ThoughtRepository
+    private let maxInsightCacheAge: TimeInterval = 12 * 60 * 60
+    private let insightGenerationTimeoutNanoseconds: UInt64 = 20_000_000_000
 
     init(
         memoryInsightRepository: MemoryInsightRepository = AppServices.shared.memoryInsightRepository,
@@ -24,6 +26,7 @@ final class ReflectionViewModel: ObservableObject {
     }
 
     func loadInsights() async {
+        if isLoading { return }
         #if DEBUG
         print("🪞 Reflection loadInsights started")
         #endif
@@ -45,10 +48,10 @@ final class ReflectionViewModel: ObservableObject {
             #if DEBUG
             print("🪞 Existing insights count: \(existing.count)")
             #endif
-            if existing.isEmpty {
+            if existing.isEmpty || insightsAreStale(existing) {
                 isGenerating = true
                 defer { isGenerating = false }
-                let generated = try await reflectionInsightEngine.generateInsights(timeframeDays: 30)
+                let generated = try await generateInsightsWithTimeout()
                 insights = Array(generated.prefix(4))
                 #if DEBUG
                 print("🪞 Generated insights count: \(generated.count)")
@@ -67,6 +70,7 @@ final class ReflectionViewModel: ObservableObject {
     }
 
     func refreshInsights() async {
+        if isGenerating { return }
         #if DEBUG
         print("🪞 Reflection refreshInsights started")
         #endif
@@ -84,7 +88,7 @@ final class ReflectionViewModel: ObservableObject {
                 return
             }
 
-            let generated = try await reflectionInsightEngine.generateInsights(timeframeDays: 30)
+            let generated = try await generateInsightsWithTimeout()
             insights = Array(generated.prefix(4))
             #if DEBUG
             print("🪞 Generated insights count: \(generated.count)")
@@ -92,7 +96,41 @@ final class ReflectionViewModel: ObservableObject {
             #endif
             errorMessage = nil
         } catch {
-            errorMessage = "I couldn’t prepare reflections right now."
+            errorMessage = userMessage(for: error)
         }
     }
+
+    private func insightsAreStale(_ insights: [MemoryInsight]) -> Bool {
+        guard let latestInsightDate = insights.map(\.createdAt).max() else { return true }
+        return Date().timeIntervalSince(latestInsightDate) > maxInsightCacheAge
+    }
+
+    private func generateInsightsWithTimeout() async throws -> [MemoryInsight] {
+        let reflectionEngine = reflectionInsightEngine
+        let timeout = insightGenerationTimeoutNanoseconds
+        return try await withThrowingTaskGroup(of: [MemoryInsight].self) { group in
+            group.addTask {
+                try await reflectionEngine.generateInsights(timeframeDays: 30)
+            }
+            group.addTask {
+                try await Task.sleep(nanoseconds: timeout)
+                throw ReflectionRefreshError.timeout
+            }
+
+            let first = try await group.next() ?? []
+            group.cancelAll()
+            return first
+        }
+    }
+
+    private func userMessage(for error: Error) -> String {
+        if let refreshError = error as? ReflectionRefreshError, refreshError == .timeout {
+            return "Reflection is taking too long. Please try again."
+        }
+        return "I couldn’t prepare reflections right now."
+    }
+}
+
+private enum ReflectionRefreshError: Error {
+    case timeout
 }

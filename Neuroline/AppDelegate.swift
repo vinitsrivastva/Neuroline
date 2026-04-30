@@ -7,6 +7,9 @@
 
 import UIKit
 import CoreData
+#if canImport(RevenueCat)
+import RevenueCat
+#endif
 
 @main
 class AppDelegate: UIResponder, UIApplicationDelegate {
@@ -14,7 +17,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        // Override point for customization after application launch.
+        #if canImport(RevenueCat)
+        Purchases.logLevel = .warn
+        Purchases.configure(withAPIKey: "test_UopxgVjRSIaxUUxslTvhztNGSQq")
+        #endif
         return true
     }
 

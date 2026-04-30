@@ -6,6 +6,14 @@ final class ReflectionInsightEngine {
     private let memoryLinkRepository: MemoryLinkRepository
     private let memoryInsightRepository: MemoryInsightRepository
     private let summaryService: ReflectionSummaryService
+    private let pipeline = LocalAIPipeline.shared
+    private var requireModelGeneratedInsights: Bool {
+        #if DEBUG
+        return true
+        #else
+        return false
+        #endif
+    }
 
     init(
         thoughtRepository: ThoughtRepository,
@@ -96,7 +104,9 @@ final class ReflectionInsightEngine {
         for embedding in allEmbeddings where thoughtIndex[embedding.thoughtId] != nil {
             vectorsByThoughtId[embedding.thoughtId] = embedding.vector
         }
-        let clusters = buildClusters(vectorsByThoughtId: vectorsByThoughtId, minSimilarity: 0.80)
+        let clusters = try await pipeline.runReflection {
+            self.buildClusters(vectorsByThoughtId: vectorsByThoughtId, minSimilarity: 0.80)
+        }
         #if DEBUG
         print("🪞 Reflection clusters found: \(clusters.count)")
         #endif
@@ -146,22 +156,17 @@ final class ReflectionInsightEngine {
         if let recurring = repeatedMeaningful.first {
             let word = recurring.key
             let evidence = Array(recurring.value.prefix(5))
-            let title: String
-            let summary: String
-            switch word {
-            case "rest", "break", "pause", "tired", "slow":
-                title = "A recurring need to pause"
-                summary = "Several recent thoughts point toward rest, space, or slowing down."
-            case "walk", "clarity", "clear":
-                title = "Clarity after movement"
-                summary = "Your recent reflections often connect walking with feeling clearer."
-            case "family", "mom":
-                title = "Family is on your mind"
-                summary = "Family-related reminders and thoughts have appeared more than once recently."
-            default:
-                title = "Recurring pattern"
-                summary = "Several recent thoughts point toward a pattern that may be worth revisiting."
-            }
+            let title = ReflectionTitleBuilder.dynamicTitleFromSignals(
+                tags: [],
+                repeatedWords: [word],
+                evidenceCount: evidence.count
+            )
+            let summary = ReflectionTitleBuilder.dynamicSummaryFromSignals(
+                tags: [],
+                repeatedWords: [word],
+                snippets: evidence.compactMap { thoughtIndex[$0]?.content },
+                evidenceCount: evidence.count
+            )
             try await appendInsight(
                 to: &insights,
                 seenKeys: &seenInsightKeys,
@@ -188,10 +193,17 @@ final class ReflectionInsightEngine {
             let loopThoughts = loopEvidence.compactMap { thoughtIndex[$0] }
             let joinedTags = loopThoughts.flatMap(\.tags).map { $0.lowercased() }
             let topLoopTag = Dictionary(joinedTags.map { ($0, 1) }, uniquingKeysWith: +).max(by: { $0.value < $1.value })?.key
-            let loopTitle = topLoopTag == "rest" ? "Taking a break keeps returning" : "Something keeps coming back"
-            let loopSummary = topLoopTag == "rest"
-                ? "The idea of stepping back or resting has appeared across multiple thoughts."
-                : "One theme has appeared across multiple memories recently. This may be worth revisiting."
+            let loopTitle = ReflectionTitleBuilder.dynamicTitleFromSignals(
+                tags: topLoopTag.map { [$0] } ?? [],
+                repeatedWords: [],
+                evidenceCount: loopEvidence.count
+            )
+            let loopSummary = ReflectionTitleBuilder.dynamicSummaryFromSignals(
+                tags: topLoopTag.map { [$0] } ?? [],
+                repeatedWords: [],
+                snippets: loopThoughts.map(\.content),
+                evidenceCount: loopEvidence.count
+            )
             try await appendInsight(
                 to: &insights,
                 seenKeys: &seenInsightKeys,
@@ -203,13 +215,23 @@ final class ReflectionInsightEngine {
                 thoughtIndex: thoughtIndex
             )
         } else if let fallback = repeatedMeaningful.first, fallback.value.count >= 2 {
+            let evidenceIds = Array(fallback.value.prefix(5))
             try await appendInsight(
                 to: &insights,
                 seenKeys: &seenInsightKeys,
                 type: .unfinishedLoop,
-                draftTitle: "A thought worth revisiting",
-                draftSummary: "A few related memories have appeared more than once recently.",
-                evidenceThoughtIds: Array(fallback.value.prefix(5)),
+                draftTitle: ReflectionTitleBuilder.dynamicTitleFromSignals(
+                    tags: [],
+                    repeatedWords: [fallback.key],
+                    evidenceCount: evidenceIds.count
+                ),
+                draftSummary: ReflectionTitleBuilder.dynamicSummaryFromSignals(
+                    tags: [],
+                    repeatedWords: [fallback.key],
+                    snippets: evidenceIds.compactMap { thoughtIndex[$0]?.content },
+                    evidenceCount: evidenceIds.count
+                ),
+                evidenceThoughtIds: evidenceIds,
                 confidence: 0.55,
                 thoughtIndex: thoughtIndex
             )
@@ -238,8 +260,12 @@ final class ReflectionInsightEngine {
                 to: &insights,
                 seenKeys: &seenInsightKeys,
                 type: .connectedThread,
-                draftTitle: "A connected thread",
-                draftSummary: "Several linked memories circle around \(threadTag).",
+                draftTitle: ReflectionTitleBuilder.dynamicTitleFromSignals(
+                    tags: connected.tags.map { $0.lowercased() },
+                    repeatedWords: [],
+                    evidenceCount: evidenceThoughtIds.count
+                ),
+                draftSummary: "Several recent entries connect around \(threadTag).",
                 evidenceThoughtIds: evidenceThoughtIds,
                 confidence: 0.62,
                 thoughtIndex: thoughtIndex
@@ -268,6 +294,7 @@ final class ReflectionInsightEngine {
             .gentleReminder: 4,
             .unfinishedLoop: 5
         ]
+        insights = dedupeInsights(insights)
         insights = insights
             .sorted {
                 let p0 = priority[$0.insightType] ?? Int.max
@@ -322,31 +349,30 @@ final class ReflectionInsightEngine {
     }
 
     private func clusterTitle(from evidenceIds: [String], thoughtIndex: [String: Thought]) -> String {
-        let mergedText = evidenceIds.compactMap { thoughtIndex[$0]?.content.lowercased() }.joined(separator: " ")
-        if mergedText.contains("break") || mergedText.contains("rest") || mergedText.contains("disconnect") || mergedText.contains("slow") {
-            return "Taking a break keeps returning"
-        }
-        if mergedText.contains("walk") || mergedText.contains("clarity") || mergedText.contains("clear") || mergedText.contains("quiet") {
-            return "Quiet moments bring clarity"
-        }
-        if mergedText.contains("family") || mergedText.contains("mom") {
-            return "Family reminders are connected"
-        }
-        return "A connected thread"
+        let evidenceThoughts = evidenceIds.compactMap { thoughtIndex[$0] }
+        let tags = evidenceThoughts.flatMap(\.tags).map { $0.lowercased() }
+        let repeated = evidenceThoughts
+            .flatMap { $0.content.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init) }
+            .filter { $0.count >= 4 }
+        return ReflectionTitleBuilder.dynamicTitleFromSignals(
+            tags: tags,
+            repeatedWords: repeated,
+            evidenceCount: evidenceThoughts.count
+        )
     }
 
     private func clusterSummary(from evidenceIds: [String], thoughtIndex: [String: Thought]) -> String {
-        let mergedText = evidenceIds.compactMap { thoughtIndex[$0]?.content.lowercased() }.joined(separator: " ")
-        if mergedText.contains("break") || mergedText.contains("rest") || mergedText.contains("disconnect") || mergedText.contains("slow") {
-            return "A few related memories point toward rest, space, or slowing down."
-        }
-        if mergedText.contains("walk") || mergedText.contains("clarity") || mergedText.contains("clear") || mergedText.contains("quiet") {
-            return "Several related memories connect calm mornings or walking with clearer thinking."
-        }
-        if mergedText.contains("family") || mergedText.contains("mom") {
-            return "A few family-related reminders and thoughts are closely linked."
-        }
-        return "A few recent thoughts appear closely related."
+        let evidenceThoughts = evidenceIds.compactMap { thoughtIndex[$0] }
+        let tags = evidenceThoughts.flatMap(\.tags).map { $0.lowercased() }
+        let repeated = evidenceThoughts
+            .flatMap { $0.content.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init) }
+            .filter { $0.count >= 4 }
+        return ReflectionTitleBuilder.dynamicSummaryFromSignals(
+            tags: tags,
+            repeatedWords: repeated,
+            snippets: evidenceThoughts.map(\.content),
+            evidenceCount: evidenceThoughts.count
+        )
     }
 
     private func isStrongEnoughForInsight(type: MemoryInsightType, evidenceCount: Int) -> Bool {
@@ -384,10 +410,22 @@ final class ReflectionInsightEngine {
         if valid {
             return (cleanTitle, cleanSummary)
         }
-        if type == .unfinishedLoop {
-            return ("A repeated thread", "One theme has repeated across recent thoughts and may be worth revisiting.")
-        }
-        return ("A few early signals", "Your recent thoughts are starting to form a private memory trail.")
+        let dynamicEvidenceTags = evidenceThoughts.flatMap(\.tags).map { $0.lowercased() }
+        let repeatedWords = evidenceThoughts
+            .flatMap { $0.content.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init) }
+            .filter { $0.count >= 4 }
+        let titleFallback = ReflectionTitleBuilder.dynamicTitleFromSignals(
+            tags: dynamicEvidenceTags,
+            repeatedWords: repeatedWords,
+            evidenceCount: evidenceThoughts.count
+        )
+        let summaryFallback = ReflectionTitleBuilder.dynamicSummaryFromSignals(
+            tags: dynamicEvidenceTags,
+            repeatedWords: repeatedWords,
+            snippets: evidenceThoughts.map(\.content),
+            evidenceCount: evidenceThoughts.count
+        )
+        return (titleFallback, summaryFallback)
     }
 
     private func thoughtsWithConnectedLinks(thoughts: [Thought]) async throws -> [Thought] {
@@ -430,6 +468,82 @@ final class ReflectionInsightEngine {
         insights.append(insight)
     }
 
+    private func dedupeInsights(_ insights: [MemoryInsight]) -> [MemoryInsight] {
+        var output: [MemoryInsight] = []
+        var removedCount = 0
+        for candidate in insights {
+            if let index = output.firstIndex(where: { existing in
+                let titlesSimilar = normalizedTitle(existing.title) == normalizedTitle(candidate.title)
+                    || titleEditDistance(existing.title.lowercased(), candidate.title.lowercased()) <= 4
+                let sameTheme = inferredTheme(existing) == inferredTheme(candidate)
+                let evidenceOverlap = evidenceOverlapRatio(existing.evidenceThoughtIds, candidate.evidenceThoughtIds) >= 0.6
+                return (titlesSimilar && sameTheme) || evidenceOverlap
+            }) {
+                let current = output[index]
+                let currentScore = specificityScore(current)
+                let candidateScore = specificityScore(candidate)
+                if candidateScore > currentScore {
+                    output[index] = candidate
+                }
+                removedCount += 1
+            } else {
+                output.append(candidate)
+            }
+        }
+        #if DEBUG
+        print("🪞 Reflection dedupe removed count: \(removedCount)")
+        #endif
+        return output
+    }
+
+    private func specificityScore(_ insight: MemoryInsight) -> Double {
+        let titleWordCount = Double(insight.title.split(separator: " ").count)
+        return insight.confidence * 2.0 + Double(insight.evidenceThoughtIds.count) + min(2.0, titleWordCount / 4.0)
+    }
+
+    private func evidenceOverlapRatio(_ lhs: [String], _ rhs: [String]) -> Double {
+        let a = Set(lhs)
+        let b = Set(rhs)
+        guard !a.isEmpty, !b.isEmpty else { return 0 }
+        let intersection = a.intersection(b).count
+        let union = a.union(b).count
+        return Double(intersection) / Double(max(1, union))
+    }
+
+    private func inferredTheme(_ insight: MemoryInsight) -> ReflectionTheme {
+        let tags = insight.summary.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init)
+        return ReflectionThemeResolver.resolveTheme(evidenceThoughts: [], tags: tags, repeatedWords: tags)
+    }
+
+    private func normalizedTitle(_ title: String) -> String {
+        title.lowercased()
+            .replacingOccurrences(of: "is on your mind", with: "")
+            .replacingOccurrences(of: "has been on your mind", with: "")
+            .replacingOccurrences(of: "[^a-z0-9 ]", with: " ", options: .regularExpression)
+            .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private func titleEditDistance(_ lhs: String, _ rhs: String) -> Int {
+        let a = Array(lhs)
+        let b = Array(rhs)
+        var dp = Array(repeating: Array(repeating: 0, count: b.count + 1), count: a.count + 1)
+        for i in 0...a.count { dp[i][0] = i }
+        for j in 0...b.count { dp[0][j] = j }
+        if a.isEmpty { return b.count }
+        if b.isEmpty { return a.count }
+        for i in 1...a.count {
+            for j in 1...b.count {
+                if a[i - 1] == b[j - 1] {
+                    dp[i][j] = dp[i - 1][j - 1]
+                } else {
+                    dp[i][j] = min(dp[i - 1][j], dp[i][j - 1], dp[i - 1][j - 1]) + 1
+                }
+            }
+        }
+        return dp[a.count][b.count]
+    }
+
     private func makeRefinedInsight(
         type: MemoryInsightType,
         draftTitle: String,
@@ -469,6 +583,21 @@ final class ReflectionInsightEngine {
         print("🪞 Reflection SmolLM2 used: \(refined.engine == .llamaLocal)")
         print("🪞 Reflection fallback used: \(refined.engine != .llamaLocal)")
         #endif
+
+        if requireModelGeneratedInsights && refined.engine != .llamaLocal {
+            #if DEBUG
+            print("🪞 Reflection strict testing mode: skipping non-model draft for type=\(type.rawValue)")
+            #endif
+            return MemoryInsight(
+                id: UUID().uuidString,
+                insightType: type,
+                title: "",
+                summary: "",
+                evidenceThoughtIds: evidenceThoughtIds,
+                confidence: confidence,
+                createdAt: Date()
+            )
+        }
 
         let sanitized = sanitizedInsightIfNeeded(
             type: type,

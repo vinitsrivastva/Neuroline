@@ -20,6 +20,7 @@ final class VoiceCaptureViewModel: ObservableObject {
     @Published var transcriptText = ""
     @Published var errorMessage: String?
     @Published var saveStatusMessage: String?
+    @Published var isSavingThought = false
     @Published var recordingDuration: TimeInterval = 0
     @Published var isRecording = false
     @Published var isTranscribing = false
@@ -155,6 +156,7 @@ final class VoiceCaptureViewModel: ObservableObject {
     }
 
     func saveThought() {
+        guard !isSavingThought else { return }
         let content = transcriptText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !content.isEmpty else {
             let message = "I couldn't save this thought locally. Please try again."
@@ -165,6 +167,8 @@ final class VoiceCaptureViewModel: ObservableObject {
 
         saveStatusMessage = nil
         Task {
+            isSavingThought = true
+            defer { isSavingThought = false }
             do {
                 let savedThought = try await thoughtRepository.createThought(
                     content: content,
@@ -177,7 +181,7 @@ final class VoiceCaptureViewModel: ObservableObject {
                 #if DEBUG
                 print("Saved thought id=\(savedThought.id) source=\(savedThought.source.rawValue) type=\(savedThought.type.rawValue) tags=\(savedThought.tags.joined(separator: ",")) createdAt=\(savedThought.createdAt.timeIntervalSince1970)")
                 #endif
-                Task {
+                Task.detached(priority: .utility) { [thoughtEnrichmentEngine] in
                     await thoughtEnrichmentEngine.enrichThought(savedThought)
                 }
 

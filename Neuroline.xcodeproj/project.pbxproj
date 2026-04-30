@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		B0314F9F2FA3D49A009FC40A /* RevenueCat in Frameworks */ = {isa = PBXBuildFile; productRef = B0314F9E2FA3D49A009FC40A /* RevenueCat */; };
+		B0314FA12FA3D49A009FC40A /* RevenueCatUI in Frameworks */ = {isa = PBXBuildFile; productRef = B0314FA02FA3D49A009FC40A /* RevenueCatUI */; };
 		B9A2016B3CC4A10000F0AA11 /* Frameworks/whisper.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = B9A2016A3CC4A10000F0AA11 /* Frameworks/whisper.xcframework */; };
 		B9A2016C3CC4A10000F0AA11 /* Frameworks/whisper.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = B9A2016A3CC4A10000F0AA11 /* Frameworks/whisper.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		B9A2016E3CC4A10000F0AA11 /* Models in Resources */ = {isa = PBXBuildFile; fileRef = B9A2016F3CC4A10000F0AA11 /* Models */; };
@@ -92,8 +94,10 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B0314F9F2FA3D49A009FC40A /* RevenueCat in Frameworks */,
 				C1A000013CC4B20000F0AA11 /* GRDB in Frameworks */,
 				B9A201703CC4A10000F0AA11 /* Frameworks/llama.xcframework in Frameworks */,
+				B0314FA12FA3D49A009FC40A /* RevenueCatUI in Frameworks */,
 				B9A2016B3CC4A10000F0AA11 /* Frameworks/whisper.xcframework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -115,6 +119,13 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		B0314F9D2FA3D49A009FC40A /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
 		B0DB14962FA08D1400F5CD75 = {
 			isa = PBXGroup;
 			children = (
@@ -124,6 +135,7 @@
 				B9A201713CC4A10000F0AA11 /* Frameworks/llama.xcframework */,
 				B9A2016A3CC4A10000F0AA11 /* Frameworks/whisper.xcframework */,
 				B9A2016F3CC4A10000F0AA11 /* Models */,
+				B0314F9D2FA3D49A009FC40A /* Frameworks */,
 				B0DB14A02FA08D1500F5CD75 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -160,6 +172,8 @@
 			name = Neuroline;
 			packageProductDependencies = (
 				C1A000003CC4B20000F0AA11 /* GRDB */,
+				B0314F9E2FA3D49A009FC40A /* RevenueCat */,
+				B0314FA02FA3D49A009FC40A /* RevenueCatUI */,
 			);
 			productName = Neuroline;
 			productReference = B0DB149F2FA08D1500F5CD75 /* Neuroline.app */;
@@ -245,6 +259,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				C1A000023CC4B20000F0AA11 /* XCRemoteSwiftPackageReference "GRDB" */,
+				B0314F9C2FA3D2AA009FC40A /* XCRemoteSwiftPackageReference "purchases-ios-spm" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = B0DB14A02FA08D1500F5CD75 /* Products */;
@@ -634,6 +649,14 @@
 /* End XCConfigurationList section */
 
 /* Begin XCRemoteSwiftPackageReference section */
+		B0314F9C2FA3D2AA009FC40A /* XCRemoteSwiftPackageReference "purchases-ios-spm" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/RevenueCat/purchases-ios-spm.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 5.70.0;
+			};
+		};
 		C1A000023CC4B20000F0AA11 /* XCRemoteSwiftPackageReference "GRDB" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/groue/GRDB.swift";
@@ -645,6 +668,16 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		B0314F9E2FA3D49A009FC40A /* RevenueCat */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = B0314F9C2FA3D2AA009FC40A /* XCRemoteSwiftPackageReference "purchases-ios-spm" */;
+			productName = RevenueCat;
+		};
+		B0314FA02FA3D49A009FC40A /* RevenueCatUI */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = B0314F9C2FA3D2AA009FC40A /* XCRemoteSwiftPackageReference "purchases-ios-spm" */;
+			productName = RevenueCatUI;
+		};
 		C1A000003CC4B20000F0AA11 /* GRDB */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = C1A000023CC4B20000F0AA11 /* XCRemoteSwiftPackageReference "GRDB" */;

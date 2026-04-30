@@ -67,6 +67,7 @@ struct NeurolineProView: View {
 
     @StateObject private var vm = SubscriptionViewModel()
     @StateObject private var appearanceManager = AppearanceManager.shared
+    @AppStorage("neuroline.isPro") private var isPro = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dismiss) private var dismiss
 
@@ -100,8 +101,7 @@ struct NeurolineProView: View {
         .safeAreaInset(edge: .bottom) { bottomCTASection }
         .preferredColorScheme(appearanceManager.currentMode.colorScheme)
         .onAppear {
-            vm.onPurchaseMonthly = nil
-            vm.onPurchaseYearly  = nil
+            vm.loadProductsAndCustomerInfo()
 
             DispatchQueue.main.async {
                 withAnimation(reduceMotion ? .none : .spring(response: 0.72, dampingFraction: 0.86)) {
@@ -111,6 +111,15 @@ struct NeurolineProView: View {
             guard !reduceMotion else { proGlowOpacity = 0.6; return }
             withAnimation(.easeInOut(duration: 2.6).repeatForever(autoreverses: true)) {
                 proGlowOpacity = 0.78
+            }
+        }
+        .onChange(of: vm.hasProEntitlement) { _, hasPro in
+            guard hasPro else { return }
+            (onDismiss ?? { dismiss() })()
+        }
+        .sheet(isPresented: $vm.showRevenueCatPaywall) {
+            RevenueCatPaywallContainer {
+                Task { await vm.refreshCustomerInfo() }
             }
         }
     }
@@ -277,14 +286,15 @@ struct NeurolineProView: View {
     // MARK: - Current Plan Mini-Card (inAppUpgrade only)
 
     private var currentPlanMiniCard: some View {
-        HStack(spacing: NeurolineMemoryOS.Spacing.md) {
+        let hasPro = isPro || vm.hasProEntitlement
+        return HStack(spacing: NeurolineMemoryOS.Spacing.md) {
             ZStack {
                 Circle()
                     .fill(NeurolineMemoryOS.Colors.surfaceTinted)
                     .frame(width: 38, height: 38)
-                Image(systemName: "person.fill")
+                Image(systemName: hasPro ? "crown.fill" : "person.fill")
                     .font(.neurolineRounded(14, weight: .medium))
-                    .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
+                    .foregroundStyle(hasPro ? NeurolineMemoryOS.Colors.neuralViolet : NeurolineMemoryOS.Colors.textTertiary)
             }
 
             VStack(alignment: .leading, spacing: 3) {
@@ -292,10 +302,10 @@ struct NeurolineProView: View {
                     .font(NeurolineMemoryOS.Typography.micro())
                     .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
                     .kerning(0.7)
-                Text("Free Starter")
+                Text(hasPro ? "Neuroline Pro" : "Free Starter")
                     .font(NeurolineMemoryOS.Typography.bodyMedium())
                     .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
-                Text("Daily recall and weekly reflection limits apply.")
+                Text(hasPro ? "Unlimited recall and full memory timeline unlocked." : "Daily recall and weekly reflection limits apply.")
                     .font(NeurolineMemoryOS.Typography.caption())
                     .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
                     .lineSpacing(1.5)
@@ -313,7 +323,7 @@ struct NeurolineProView: View {
         )
         .clipShape(RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.md, style: .continuous))
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Current plan: Free Starter. Daily recall and weekly reflection limits apply.")
+        .accessibilityLabel(hasPro ? "Current plan: Neuroline Pro. Unlimited recall and full memory timeline unlocked." : "Current plan: Free Starter. Daily recall and weekly reflection limits apply.")
     }
 
     // MARK: - Pro Card

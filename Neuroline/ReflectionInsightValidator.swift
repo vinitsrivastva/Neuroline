@@ -37,7 +37,11 @@ enum ReflectionInsightValidator {
         "a connected thread",
         "recurring pattern",
         "top theme",
-        "something keeps coming back"
+        "something keeps coming back",
+        "family is on your mind",
+        "family has been on your mind",
+        "work is on your mind",
+        "work is taking space"
     ]
 
     static func isValidTitle(_ title: String) -> Bool {
@@ -76,10 +80,20 @@ enum ReflectionInsightValidator {
     ) -> Bool {
         guard isValidTitle(title) else { return false }
         let cleanedTitle = cleanTitle(title).lowercased()
+        if cleanedTitle.contains("is on your mind") {
+            return false
+        }
         if genericWeakTitles.contains(cleanedTitle) {
             return containsMeaningfulThemeWord(summary) || type == .gentleReminder
         }
         return true
+    }
+
+    static func isOverlyGenericTitle(_ title: String) -> Bool {
+        let cleanedTitle = cleanTitle(title).lowercased()
+        if cleanedTitle.contains("is on your mind") { return true }
+        if cleanedTitle == "a connected thread" || cleanedTitle == "thoughts are connected" { return true }
+        return genericWeakTitles.contains(cleanedTitle)
     }
 
     static func cleanTitle(_ title: String) -> String {

@@ -240,9 +240,6 @@
             piece.resize((size_t) -nChars);
             nChars = llama_token_to_piece(vocab, next, piece.data(), (int) piece.size(), 0, true);
         }
-        #if DEBUG
-        NSLog(@"🧩 Token piece length: %d", nChars);
-        #endif
         if (nChars > 0) {
             output.append(piece.data(), (size_t) nChars);
         }

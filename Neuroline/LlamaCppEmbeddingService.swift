@@ -6,6 +6,7 @@ final class LlamaCppEmbeddingService: LocalEmbeddingService {
 
     private let bridge = LlamaCppEmbeddingBridge()
     private let bridgeQueue = DispatchQueue(label: "com.neuroline.llama.embedding.bridge")
+    private let pipeline = LocalAIPipeline.shared
     private let lock = NSLock()
     private var ready = false
 
@@ -61,11 +62,11 @@ final class LlamaCppEmbeddingService: LocalEmbeddingService {
         }
         #endif
 
-        let loaded = try await Task.detached(priority: .utility) { [modelPath = modelURL.path, bridgeQueue, bridge] in
+        let loaded = try await pipeline.runEmbedding { [modelPath = modelURL.path, bridgeQueue, bridge] in
             bridgeQueue.sync {
                 bridge.initModel(withPath: modelPath)
             }
-        }.value
+        }
 
         guard loaded else {
             #if DEBUG
@@ -119,11 +120,11 @@ final class LlamaCppEmbeddingService: LocalEmbeddingService {
             throw LocalEmbeddingError.modelNotReady
         }
 
-        let data = try await Task.detached(priority: .utility) { [bridgeQueue, bridge] in
+        let data = try await pipeline.runEmbedding { [bridgeQueue, bridge] in
             bridgeQueue.sync {
                 bridge.embedText(trimmed)
             }
-        }.value
+        }
 
         guard let data, !data.isEmpty else {
             #if DEBUG

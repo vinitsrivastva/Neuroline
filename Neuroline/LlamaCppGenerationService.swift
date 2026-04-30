@@ -4,6 +4,7 @@ final class LlamaCppGenerationService: LocalGenerationService {
     let modelIdentifier = LlamaGenerationModelConfig.modelIdentifier
     private let queue = DispatchQueue(label: "Neuroline.LlamaGeneration", qos: .userInitiated)
     private let bridge = LlamaCppGenerationBridge()
+    private let pipeline = LocalAIPipeline.shared
     private var isPrepared = false
     #if DEBUG
     private var hasRunSmokeTest = false
@@ -42,17 +43,19 @@ final class LlamaCppGenerationService: LocalGenerationService {
         }
         #endif
 
-        let loaded = try queue.sync {
+        let loaded = try await pipeline.runGeneration {
             #if DEBUG
             print("🧠 Attempting local generation model load")
             print("🧠 Bridge init started")
             #endif
-            let success = bridge.initModel(withPath: modelURL.path)
+            let success = self.queue.sync {
+                self.bridge.initModel(withPath: modelURL.path)
+            }
             #if DEBUG
             if success {
                 print("🧠 Bridge init success")
             } else {
-                print("🧠 Bridge init failed: \(bridge.lastFailureReason())")
+                print("🧠 Bridge init failed: \(self.bridge.lastFailureReason())")
             }
             #endif
             return success
@@ -87,8 +90,10 @@ final class LlamaCppGenerationService: LocalGenerationService {
         #if DEBUG
         print("✍️ Generation prompt length=\(cleanedPrompt.count)")
         #endif
-        let output: String? = queue.sync {
-            bridge.generate(withPrompt: cleanedPrompt, maxTokens: maxTokens, temperature: temperature)
+        let output: String? = try await pipeline.runGeneration {
+            self.queue.sync {
+                self.bridge.generate(withPrompt: cleanedPrompt, maxTokens: maxTokens, temperature: temperature)
+            }
         }
         guard let output else {
             throw LocalGenerationError.generationFailed

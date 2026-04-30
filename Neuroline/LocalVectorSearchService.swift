@@ -4,6 +4,7 @@ final class LocalVectorSearchService: VectorSearchService {
     private let embeddingService: LocalEmbeddingService
     private let embeddingRepository: ThoughtEmbeddingRepository
     private let thoughtRepository: ThoughtRepository
+    private let pipeline = LocalAIPipeline.shared
 
     init(
         embeddingService: LocalEmbeddingService,
@@ -35,7 +36,9 @@ final class LocalVectorSearchService: VectorSearchService {
         // with a real local embedding model.
         guard !embeddings.isEmpty else { return [] }
 
-        let scored = rank(embeddings: embeddings, sourceVector: queryVector, minimumScore: minimumScore, limit: limit, excludingThoughtId: nil)
+        let scored = try await pipeline.runVectorSearch {
+            self.rank(embeddings: embeddings, sourceVector: queryVector, minimumScore: minimumScore, limit: limit, excludingThoughtId: nil)
+        }
         #if DEBUG
         print("🔎 Vector search query: \(trimmed)")
         print("🧠 Embeddings count: \(embeddings.count)")
@@ -57,13 +60,15 @@ final class LocalVectorSearchService: VectorSearchService {
         let embeddings = try await embeddingRepository.fetchAllEmbeddings(model: sourceEmbedding.model)
         guard !embeddings.isEmpty else { return [] }
 
-        let scored = rank(
-            embeddings: embeddings,
-            sourceVector: sourceEmbedding.vector,
-            minimumScore: minimumScore,
-            limit: limit,
-            excludingThoughtId: thoughtId
-        )
+        let scored = try await pipeline.runVectorSearch {
+            self.rank(
+                embeddings: embeddings,
+                sourceVector: sourceEmbedding.vector,
+                minimumScore: minimumScore,
+                limit: limit,
+                excludingThoughtId: thoughtId
+            )
+        }
         return try await hydrateResults(scored)
     }
 

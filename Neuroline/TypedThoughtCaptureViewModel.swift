@@ -46,7 +46,7 @@ final class TypedThoughtCaptureViewModel: ObservableObject {
             #if DEBUG
             print("Saved thought id=\(savedThought.id) source=\(savedThought.source.rawValue) type=\(savedThought.type.rawValue) tags=\(savedThought.tags.joined(separator: ",")) createdAt=\(savedThought.createdAt.timeIntervalSince1970)")
             #endif
-            Task {
+            Task.detached(priority: .utility) { [thoughtEnrichmentEngine] in
                 await thoughtEnrichmentEngine.enrichThought(savedThought)
             }
             NotificationCenter.default.post(name: .thoughtsDidChange, object: nil)
