@@ -7,6 +7,9 @@ struct PrivacySettingsView: View {
     let showsDoneButton: Bool
 
     @State private var showProSheet = false
+    @State private var headerVisible = false
+    @State private var contentVisible = false
+    @State private var storageExpanded = false
 
     init(showsDoneButton: Bool = true) {
         self.showsDoneButton = showsDoneButton
@@ -19,108 +22,57 @@ struct PrivacySettingsView: View {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: NeurolineMemoryOS.Spacing.lg) {
                     header
+                        .opacity(headerVisible ? 1 : 0)
+                        .offset(y: headerVisible ? 0 : -8)
+                        .animation(
+                            reduceMotion ? .none : .spring(response: 0.6, dampingFraction: 0.85),
+                            value: headerVisible
+                        )
 
-                    // Neuroline Pro upgrade entry
-                    proUpgradeCard
+                    VStack(alignment: .leading, spacing: NeurolineMemoryOS.Spacing.lg) {
+                        proUpgradeCard
 
-                    memoryOSCard {
-                        VStack(alignment: .leading, spacing: NeurolineMemoryOS.Spacing.md) {
-                            Text("Your memories stay on this device")
-                                .font(NeurolineMemoryOS.Typography.sectionTitle())
-                                .foregroundStyle(NeurolineMemoryOS.Colors.textPrimary)
-                            Text("Neuroline keeps your captured thoughts, local recall, and reflections private to this iPhone.")
-                                .font(NeurolineMemoryOS.Typography.body())
-                                .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
-                                .lineSpacing(3)
-                            reassuranceBullet("No account required")
-                            reassuranceBullet("No cloud sync in this version")
-                            reassuranceBullet("No audio is uploaded")
-                            reassuranceBullet("No thoughts are sent to a server")
-                            reassuranceBullet("You can export or delete your data anytime")
-                        }
-                    }
+                        privacyPromiseCard
 
-                    sectionTitle("Appearance")
-                    memoryOSCard {
-                        AppearanceSettingsView()
-                    }
-
-                    sectionTitle("Local Intelligence")
-                    VStack(spacing: NeurolineMemoryOS.Spacing.sm) {
-                        ForEach(viewModel.modelStatuses) { item in
-                            capabilityTile(item)
-                        }
-                    }
-
-                    sectionTitle("Storage")
-                    memoryOSCard {
-                        VStack(alignment: .leading, spacing: 8) {
-                            storageRow("Local memories", viewModel.formatBytes(viewModel.storage.thoughtsDatabaseBytes))
-                            divider
-                            storageRow("Voice audio", viewModel.storage.voiceFilesBytes == 0 ? "Not retained" : viewModel.formatBytes(viewModel.storage.voiceFilesBytes))
-                            divider
-                            storageRow("App AI resources", viewModel.formatBytes(viewModel.storage.bundledModelBytes))
-                            divider
-                            storageRow("Total local data", viewModel.formatBytes(viewModel.storage.totalBytes), emphasized: true)
-                        }
-                    }
-
-                    sectionTitle("Data Controls")
-                    memoryOSCard {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text("Export creates a local file you can keep, share, or archive.")
-                                .font(NeurolineMemoryOS.Typography.caption())
-                                .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
-                            HStack(spacing: 10) {
-                                actionButton("Export JSON") { Task { await viewModel.exportJSON() } }
-                                actionButton("Export Markdown") { Task { await viewModel.exportMarkdown() } }
+                        settingsSection("Appearance") {
+                            memoryOSCard {
+                                AppearanceSettingsView()
                             }
-                            if let exportURL = viewModel.exportURL {
-                                ShareLink(item: exportURL) {
-                                    Text("Share export file")
-                                        .font(NeurolineMemoryOS.Typography.caption())
-                                        .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet)
+                        }
+
+                        settingsSection("On-device capabilities") {
+                            VStack(spacing: NeurolineMemoryOS.Spacing.sm) {
+                                ForEach(viewModel.modelStatuses) { item in
+                                    capabilityTile(item)
                                 }
                             }
-                            divider
-                            Button(role: .destructive) {
-                                viewModel.showDeleteConfirmation = true
-                            } label: {
-                                Text("Delete all local data")
-                                    .font(NeurolineMemoryOS.Typography.bodyMedium())
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .padding(.vertical, NeurolineMemoryOS.Spacing.sm)
-                            }
-                            .buttonStyle(.plain)
+                        }
+
+                        settingsSection("Data controls") {
+                            dataControlsCard
+                        }
+
+                        settingsSection("Privacy & notices") {
+                            legalCard
+                        }
+
+                        if let errorState = viewModel.errorState {
+                            InlineErrorView(
+                                message: errorState.message,
+                                actionTitle: errorState.actionTitle
+                            )
+                        }
+
+                        if let toast = viewModel.toastMessage {
+                            toastBanner(toast)
                         }
                     }
-
-                    sectionTitle("Local AI Notices")
-                    memoryOSCard {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("Attribution & notices")
-                                .font(NeurolineMemoryOS.Typography.bodyMedium())
-                                .foregroundStyle(NeurolineMemoryOS.Colors.textPrimary)
-                            Text("Local intelligence attributions and notices are listed here.")
-                                .font(NeurolineMemoryOS.Typography.caption())
-                                .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
-                            Text("TODO: Add full model license notices before App Store release.")
-                                .font(NeurolineMemoryOS.Typography.caption())
-                                .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
-                        }
-                    }
-
-                    if let errorState = viewModel.errorState {
-                        InlineErrorView(message: errorState.message, actionTitle: errorState.actionTitle)
-                    }
-
-                    if let toast = viewModel.toastMessage {
-                        memoryOSCard {
-                            Text(toast)
-                                .font(NeurolineMemoryOS.Typography.bodyMedium())
-                                .foregroundStyle(NeurolineMemoryOS.Colors.textPrimary)
-                        }
-                    }
+                    .opacity(contentVisible ? 1 : 0)
+                    .offset(y: contentVisible ? 0 : 10)
+                    .animation(
+                        reduceMotion ? .none : .spring(response: 0.55, dampingFraction: 0.82).delay(0.10),
+                        value: contentVisible
+                    )
 
                     Spacer(minLength: 120)
                 }
@@ -134,7 +86,13 @@ struct PrivacySettingsView: View {
                 onDismiss: { showProSheet = false }
             )
         }
-        .task { await viewModel.load() }
+        .task {
+            await viewModel.load()
+            headerVisible = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                contentVisible = true
+            }
+        }
         .alert("Delete all local data?", isPresented: $viewModel.showDeleteConfirmation) {
             Button("Cancel", role: .cancel) {}
             Button("Delete All Data", role: .destructive) {
@@ -145,25 +103,61 @@ struct PrivacySettingsView: View {
         }
     }
 
+    // MARK: - Header
+
+    private var header: some View {
+        HStack(alignment: .top) {
+            VStack(alignment: .leading, spacing: NeurolineMemoryOS.Spacing.sm) {
+                Text("PRIVATE MEMORY SPACE")
+                    .font(NeurolineMemoryOS.Typography.micro())
+                    .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
+                    .kerning(1.1)
+
+                Text("Privacy & Settings")
+                    .font(NeurolineMemoryOS.Typography.screenTitle())
+                    .foregroundStyle(NeurolineMemoryOS.Colors.textPrimary)
+
+                Text("Control how Neuroline looks, stores, and protects your memories.")
+                    .font(NeurolineMemoryOS.Typography.body())
+                    .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
+                    .lineSpacing(2)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                OnDeviceMemoryBadge()
+                    .padding(.top, 2)
+            }
+
+            Spacer(minLength: NeurolineMemoryOS.Spacing.md)
+
+            if showsDoneButton {
+                Button {
+                    dismiss()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.neurolineRounded(12, weight: .bold))
+                        .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
+                        .frame(width: 34, height: 34)
+                        .background(NeurolineMemoryOS.Colors.surfaceElevated)
+                        .clipShape(Circle())
+                        .overlay(Circle().strokeBorder(NeurolineMemoryOS.Colors.borderSubtle, lineWidth: 1))
+                }
+                .buttonStyle(MemoryButtonStyle())
+                .accessibilityLabel("Close settings")
+            }
+        }
+    }
+
     // MARK: - Pro Upgrade Card
 
     private var proUpgradeCard: some View {
-        Button {
-            showProSheet = true
-        } label: {
+        Button { showProSheet = true } label: {
             HStack(spacing: 14) {
-                // Compact memory orb
                 ZStack {
                     Circle()
                         .fill(
                             RadialGradient(
-                                colors: [
-                                    NeurolineMemoryOS.Colors.cognitiveGlow.opacity(0.3),
-                                    .clear
-                                ],
-                                center: .center,
-                                startRadius: 0,
-                                endRadius: 22
+                                colors: [NeurolineMemoryOS.Colors.cognitiveGlow.opacity(0.30), .clear],
+                                center: .center, startRadius: 0, endRadius: 22
                             )
                         )
                         .frame(width: 44, height: 44)
@@ -176,8 +170,7 @@ struct PrivacySettingsView: View {
                                     NeurolineMemoryOS.Colors.neuralViolet,
                                     NeurolineMemoryOS.Colors.memoryBlue.opacity(0.8)
                                 ],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
+                                startPoint: .topLeading, endPoint: .bottomTrailing
                             )
                         )
                         .frame(width: 36, height: 36)
@@ -209,8 +202,7 @@ struct PrivacySettingsView: View {
                         NeurolineMemoryOS.Colors.neuralViolet.opacity(0.08),
                         NeurolineMemoryOS.Colors.memoryBlue.opacity(0.04)
                     ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
+                    startPoint: .topLeading, endPoint: .bottomTrailing
                 )
             )
             .overlay(
@@ -221,8 +213,7 @@ struct PrivacySettingsView: View {
                                 NeurolineMemoryOS.Colors.neuralViolet.opacity(0.35),
                                 NeurolineMemoryOS.Colors.border
                             ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
+                            startPoint: .topLeading, endPoint: .bottomTrailing
                         ),
                         lineWidth: 1
                     )
@@ -234,110 +225,158 @@ struct PrivacySettingsView: View {
         .accessibilityHint("Opens the pricing screen")
     }
 
-    // MARK: - Header
+    // MARK: - Privacy Promise Card
 
-    private var header: some View {
-        HStack(alignment: .top) {
-            VStack(alignment: .leading, spacing: NeurolineMemoryOS.Spacing.sm) {
-                Text("PRIVATE MEMORY SPACE")
-                    .font(NeurolineMemoryOS.Typography.micro())
-                    .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
-                    .kerning(1.1)
-                Text("Privacy & Local AI")
-                    .font(NeurolineMemoryOS.Typography.screenTitle())
-                    .foregroundStyle(NeurolineMemoryOS.Colors.textPrimary)
-                OnDeviceMemoryBadge()
-            }
-            Spacer()
-            if showsDoneButton {
-                Button {
-                    dismiss()
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.neurolineRounded(12, weight: .bold))
-                        .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
-                        .frame(width: 34, height: 34)
-                        .background(NeurolineMemoryOS.Colors.surfaceElevated)
-                        .clipShape(Circle())
-                        .overlay(Circle().strokeBorder(NeurolineMemoryOS.Colors.borderSubtle, lineWidth: 1))
-                }
-                .buttonStyle(MemoryButtonStyle())
-            }
-        }
-    }
-
-    private func sectionTitle(_ text: String) -> some View {
-        Text(text.uppercased())
-            .font(NeurolineMemoryOS.Typography.micro())
-            .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
-            .kerning(0.9)
-            .padding(.top, NeurolineMemoryOS.Spacing.sm)
-    }
-
-    private var divider: some View {
-        Rectangle()
-            .fill(NeurolineMemoryOS.Colors.borderSubtle)
-            .frame(height: 1)
-    }
-
-    private func reassuranceBullet(_ text: String) -> some View {
-        HStack(alignment: .top, spacing: 6) {
-            Circle().fill(NeurolineMemoryOS.Colors.neuralViolet.opacity(0.65)).frame(width: 5, height: 5).padding(.top, 6)
-            Text(text)
-                .font(NeurolineMemoryOS.Typography.caption())
-                .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
-        }
-    }
-
-    private func storageRow(_ title: String, _ value: String, emphasized: Bool = false) -> some View {
-        HStack {
-            Text(title)
-                .font(NeurolineMemoryOS.Typography.body())
-                .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
-            Spacer()
-            Text(value)
-                .font(emphasized ? NeurolineMemoryOS.Typography.bodyMedium() : NeurolineMemoryOS.Typography.body())
-                .foregroundStyle(emphasized ? NeurolineMemoryOS.Colors.textPrimary : NeurolineMemoryOS.Colors.textSecondary)
-        }
-    }
-
-    private func actionButton(_ title: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(NeurolineMemoryOS.Typography.caption())
-                .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 9)
-                .background(NeurolineMemoryOS.Colors.surfaceTinted)
-                .overlay(Capsule().strokeBorder(NeurolineMemoryOS.Colors.border, lineWidth: 1))
-                .clipShape(Capsule())
-        }
-        .buttonStyle(MemoryButtonStyle())
-    }
-
-    private func capabilityTile(_ item: ModelStatusItem) -> some View {
+    private var privacyPromiseCard: some View {
         memoryOSCard {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    Text(item.title)
-                        .font(NeurolineMemoryOS.Typography.bodyMedium())
+            VStack(alignment: .leading, spacing: NeurolineMemoryOS.Spacing.md) {
+                HStack(spacing: NeurolineMemoryOS.Spacing.sm) {
+                    ZStack {
+                        Circle()
+                            .fill(NeurolineMemoryOS.Colors.neuralViolet.opacity(0.09))
+                            .frame(width: 36, height: 36)
+                        Image(systemName: "lock.shield.fill")
+                            .font(.neurolineRounded(15, weight: .medium))
+                            .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet)
+                    }
+                    Text("Your memories stay yours")
+                        .font(NeurolineMemoryOS.Typography.sectionTitle())
                         .foregroundStyle(NeurolineMemoryOS.Colors.textPrimary)
-                    Spacer()
-                    Text(item.statusText)
-                        .font(NeurolineMemoryOS.Typography.caption())
-                        .foregroundStyle(item.statusText == "Ready" || item.statusText == "Active"
-                                         ? NeurolineMemoryOS.Colors.neuralViolet
-                                         : NeurolineMemoryOS.Colors.textTertiary)
                 }
-                Text(item.purpose)
+
+                Text("Neuroline is designed as a private memory layer. Your captured thoughts, local recall, and reflections stay on this iPhone in this version.")
+                    .font(NeurolineMemoryOS.Typography.body())
+                    .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
+                    .lineSpacing(3)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                VStack(alignment: .leading, spacing: NeurolineMemoryOS.Spacing.sm) {
+                    privacyBullet("No account required")
+                    privacyBullet("No cloud sync in this version")
+                    privacyBullet("No audio is uploaded")
+                    privacyBullet("Your thoughts are not used to train AI")
+                    privacyBullet("Export or delete your data anytime")
+                }
+                .padding(.top, 2)
+            }
+        }
+    }
+
+    // MARK: - Data Controls Card
+
+    private var dataControlsCard: some View {
+        memoryOSCard {
+            VStack(alignment: .leading, spacing: NeurolineMemoryOS.Spacing.md) {
+                Text("Export creates a local file you can keep, share, or archive.")
                     .font(NeurolineMemoryOS.Typography.caption())
                     .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
-                if let detail = item.detail {
-                    Text(detail)
-                        .font(NeurolineMemoryOS.Typography.caption())
-                        .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
+
+                HStack(spacing: 10) {
+                    actionButton("Export JSON") { Task { await viewModel.exportJSON() } }
+                    actionButton("Export Markdown") { Task { await viewModel.exportMarkdown() } }
                 }
+
+                if let exportURL = viewModel.exportURL {
+                    ShareLink(item: exportURL) {
+                        HStack(spacing: 5) {
+                            Image(systemName: "square.and.arrow.up")
+                                .font(.neurolineRounded(11, weight: .semibold))
+                            Text("Share export file")
+                                .font(NeurolineMemoryOS.Typography.caption())
+                        }
+                        .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet)
+                    }
+                }
+
+                cardDivider
+
+                // Advanced storage (collapsed by default)
+                DisclosureGroup(
+                    isExpanded: $storageExpanded,
+                    content: {
+                        VStack(alignment: .leading, spacing: 8) {
+                            storageRow(
+                                "Local memories",
+                                viewModel.formatBytes(viewModel.storage.thoughtsDatabaseBytes)
+                            )
+                            thinDivider
+                            storageRow(
+                                "Voice audio",
+                                viewModel.storage.voiceFilesBytes == 0 ? "Not retained" : viewModel.formatBytes(viewModel.storage.voiceFilesBytes)
+                            )
+                        }
+                        .padding(.top, NeurolineMemoryOS.Spacing.sm)
+                    },
+                    label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "internaldrive")
+                                .font(.neurolineRounded(11, weight: .semibold))
+                                .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
+                            Text("Local storage details")
+                                .font(NeurolineMemoryOS.Typography.caption())
+                                .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
+                        }
+                    }
+                )
+                .tint(NeurolineMemoryOS.Colors.textTertiary)
+
+                cardDivider
+
+                Button(role: .destructive) {
+                    viewModel.showDeleteConfirmation = true
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "trash")
+                            .font(.neurolineRounded(13, weight: .medium))
+                        Text("Delete all local data")
+                            .font(NeurolineMemoryOS.Typography.bodyMedium())
+                    }
+                    .foregroundStyle(Color.red.opacity(0.75))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, NeurolineMemoryOS.Spacing.xs)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Delete all local data")
+                .accessibilityHint("Permanently removes all memories, thoughts, and reflections from this device")
             }
+        }
+    }
+
+    // MARK: - Legal Card
+
+    private var legalCard: some View {
+        memoryOSCard {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Review how Neuroline handles privacy, subscriptions, and local intelligence notices.")
+                    .font(NeurolineMemoryOS.Typography.caption())
+                    .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
+                    .lineSpacing(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.bottom, 4)
+
+                legalRow(icon: "hand.raised.fill",   title: "Privacy Policy")
+                thinDivider
+                legalRow(icon: "doc.text",           title: "Terms of Use")
+                thinDivider
+                legalRow(icon: "list.bullet.rectangle", title: "Legal & Attribution")
+            }
+        }
+    }
+
+    // MARK: - Helpers
+
+    @ViewBuilder
+    private func settingsSection<Content: View>(
+        _ label: String,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        VStack(alignment: .leading, spacing: NeurolineMemoryOS.Spacing.sm) {
+            Text(label.uppercased())
+                .font(NeurolineMemoryOS.Typography.micro())
+                .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
+                .kerning(0.9)
+                .padding(.top, NeurolineMemoryOS.Spacing.xs)
+            content()
         }
     }
 
@@ -360,4 +399,163 @@ struct PrivacySettingsView: View {
                 y: reduceMotion ? 0 : NeurolineMemoryOS.Elevation.card().3
             )
     }
+
+    private func capabilityTile(_ item: ModelStatusItem) -> some View {
+        memoryOSCard {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    HStack(spacing: 8) {
+                        Image(systemName: capabilityIcon(for: item.id))
+                            .font(.neurolineRounded(12, weight: .semibold))
+                            .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet.opacity(0.70))
+                            .frame(width: 20)
+
+                        Text(capabilityTitle(for: item))
+                            .font(NeurolineMemoryOS.Typography.bodyMedium())
+                            .foregroundStyle(NeurolineMemoryOS.Colors.textPrimary)
+                    }
+
+                    Spacer()
+
+                    Text(item.statusText)
+                        .font(NeurolineMemoryOS.Typography.caption())
+                        .foregroundStyle(
+                            (item.statusText == "Ready" || item.statusText == "Active")
+                                ? NeurolineMemoryOS.Colors.neuralViolet
+                                : NeurolineMemoryOS.Colors.textTertiary
+                        )
+                }
+
+                Text(capabilityPurpose(for: item))
+                    .font(NeurolineMemoryOS.Typography.caption())
+                    .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
+                    .padding(.leading, 28)
+
+                if let detail = item.detail {
+                    Text(detail)
+                        .font(NeurolineMemoryOS.Typography.caption())
+                        .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
+                        .padding(.leading, 28)
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(capabilityTitle(for: item)): \(item.statusText). \(capabilityPurpose(for: item))")
+    }
+
+    private func capabilityIcon(for id: String) -> String {
+        switch id {
+        case "voice":         return "waveform"
+        case "memory-search": return "magnifyingglass.circle"
+        case "local-answer":  return "sparkle.magnifyingglass"
+        case "on-device-ai":  return "cpu"
+        default:              return "circle"
+        }
+    }
+
+    private func capabilityTitle(for item: ModelStatusItem) -> String {
+        switch item.id {
+        case "voice":         return "Voice capture"
+        case "memory-search": return "Memory recall"
+        case "local-answer":  return "Reflection patterns"
+        case "on-device-ai":  return "Private memory layer"
+        default:              return item.title
+        }
+    }
+
+    private func capabilityPurpose(for item: ModelStatusItem) -> String {
+        switch item.id {
+        case "voice":         return "Turns voice into saved thoughts on this device."
+        case "memory-search": return "Finds related memories by meaning."
+        case "local-answer":  return "Helps surface themes across your saved thoughts."
+        case "on-device-ai":  return "Core memory features run locally in this version."
+        default:              return item.purpose
+        }
+    }
+
+    private func privacyBullet(_ text: String) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Circle()
+                .fill(NeurolineMemoryOS.Colors.neuralViolet.opacity(0.55))
+                .frame(width: 4, height: 4)
+                .padding(.top, 6)
+            Text(text)
+                .font(NeurolineMemoryOS.Typography.caption())
+                .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func storageRow(_ title: String, _ value: String) -> some View {
+        HStack {
+            Text(title)
+                .font(NeurolineMemoryOS.Typography.caption())
+                .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
+            Spacer()
+            Text(value)
+                .font(NeurolineMemoryOS.Typography.caption())
+                .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
+        }
+    }
+
+    private func actionButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(NeurolineMemoryOS.Typography.caption())
+                .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 9)
+                .background(NeurolineMemoryOS.Colors.surfaceTinted)
+                .overlay(Capsule().strokeBorder(NeurolineMemoryOS.Colors.border, lineWidth: 1))
+                .clipShape(Capsule())
+        }
+        .buttonStyle(MemoryButtonStyle())
+    }
+
+    private func legalRow(icon: String, title: String) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon)
+                .font(.neurolineRounded(12, weight: .medium))
+                .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
+                .frame(width: 20)
+            Text(title)
+                .font(NeurolineMemoryOS.Typography.body())
+                .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
+            Spacer()
+            Image(systemName: "chevron.right")
+                .font(.neurolineRounded(10, weight: .semibold))
+                .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
+        }
+        .padding(.vertical, 6)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(.isButton)
+    }
+
+    private func toastBanner(_ message: String) -> some View {
+        memoryOSCard {
+            HStack(spacing: NeurolineMemoryOS.Spacing.sm) {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.neurolineRounded(15, weight: .medium))
+                    .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet)
+                Text(message)
+                    .font(NeurolineMemoryOS.Typography.bodyMedium())
+                    .foregroundStyle(NeurolineMemoryOS.Colors.textPrimary)
+            }
+        }
+    }
+
+    private var cardDivider: some View {
+        Rectangle()
+            .fill(NeurolineMemoryOS.Colors.borderSubtle)
+            .frame(height: 1)
+    }
+
+    private var thinDivider: some View {
+        Rectangle()
+            .fill(NeurolineMemoryOS.Colors.borderSubtle.opacity(0.6))
+            .frame(height: 0.5)
+    }
 }
+
