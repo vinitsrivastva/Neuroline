@@ -9,7 +9,7 @@ struct OnDeviceMemoryBadge: View {
             Image(systemName: "lock.shield.fill")
                 .font(.neurolineRounded(9, weight: .semibold))
             
-            Text("On-device")
+            Text("Private")
                 .font(NeurolineMemoryOS.Typography.micro())
                 .textCase(.uppercase)
                 .kerning(0.5)

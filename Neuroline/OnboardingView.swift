@@ -158,7 +158,7 @@ private struct OnboardingPageContent: View {
         ),
         (
             "Private by design",
-            "Your memories stay on your iPhone. Voice, recall, and reflections run on device."
+            "Your memories stay on your iPhone. Voice, recall, and reflections stay private."
         )
     ]
 

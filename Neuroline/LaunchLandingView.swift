@@ -126,7 +126,7 @@ private struct LaunchLandingView: View {
                 // ── Value Pillars ─────────────────────────────────────
                 VStack(spacing: 12) {
                     pillar(icon: "lock.fill",        title: "Private by design",    detail: "Everything stays on your iPhone")
-                    pillar(icon: "cpu",              title: "On-device intelligence",detail: "AI that never leaves your device")
+                    pillar(icon: "cpu",              title: "Private memory features",detail: "Private memory that stays with you")
                     pillar(icon: "sparkles",         title: "Your memory, evolved",  detail: "Capture, recall, and reflect")
                 }
                 .padding(.horizontal, NeurolineMemoryOS.Spacing.xl)

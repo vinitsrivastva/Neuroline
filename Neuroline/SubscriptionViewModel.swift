@@ -110,12 +110,12 @@ enum ProFeature: CaseIterable {
         case .unlimited:     return "Unlimited thoughts"
         case .voice:         return "Unlimited voice capture"
         case .recall:        return "Unlimited memory recall"
-        case .aiAnswers:     return "Private AI answers"
+        case .aiAnswers:     return "Memory answers"
         case .linked:        return "Linked memories across time"
         case .reflections:   return "Deeper reflection patterns"
         case .memoryWindows: return "Longer memory windows"
         case .importNotes:   return "Import old notes"
-        case .onDevice:      return "Private on-device intelligence"
+        case .onDevice:      return "Private memory features"
         case .exportDelete:  return "Export or delete anytime"
         }
     }

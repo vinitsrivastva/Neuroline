@@ -106,7 +106,7 @@ struct VoiceCaptureView_Redesigned: View {
             
         case .preparingModel:
             VStack(alignment: .leading, spacing: 6) {
-                statusText("Preparing on-device transcription...")
+                statusText("Preparing private transcription...")
                 ProgressView()
                     .tint(NeurolineTheme.Colors.primary)
                     .scaleEffect(0.8)

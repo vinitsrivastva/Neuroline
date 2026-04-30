@@ -36,7 +36,7 @@ final class SemanticRecallViewModel: ObservableObject {
 
         isSearching = true
         errorMessage = nil
-        statusMessage = "Preparing local memory search…"
+        statusMessage = "Preparing memory recall…"
         defer { isSearching = false }
 
         do {
@@ -58,15 +58,15 @@ final class SemanticRecallViewModel: ObservableObject {
                 }
             }
         } catch LocalEmbeddingError.modelMissing {
-            errorMessage = "Local memory search is unavailable."
+            errorMessage = "Memory recall is unavailable."
             await runKeywordFallback(query: trimmed)
             statusMessage = nil
         } catch LocalEmbeddingError.modelLoadFailed {
-            errorMessage = "Local memory search is unavailable."
+            errorMessage = "Memory recall is unavailable."
             await runKeywordFallback(query: trimmed)
             statusMessage = nil
         } catch {
-            errorMessage = "I couldn’t search your local memories. Please try again."
+            errorMessage = "I couldn’t search your saved memories. Please try again."
             statusMessage = nil
         }
     }
@@ -116,7 +116,7 @@ final class SemanticRecallViewModel: ObservableObject {
             possibleResults = mapped
             matchQuality = mapped.isEmpty ? .none : .possible
             if answer == nil {
-                answer = mapped.isEmpty ? "I couldn’t find enough related memories yet." : "I found a few keyword matches while local semantic search is unavailable."
+                answer = mapped.isEmpty ? "I couldn’t find enough related memories yet." : "I found a few keyword matches while memory recall is unavailable."
             }
         } catch {
             // Keep original user-safe error message.

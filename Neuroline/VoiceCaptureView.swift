@@ -39,7 +39,7 @@ struct VoiceCaptureView: View {
                 }
                 .padding(.top, 28)
             } else if viewModel.state == .idle {
-                Text("Transcribed on device. Audio never leaves your phone.")
+                Text("Private transcription. Audio never leaves your phone.")
                     .font(.neurolineRounded(12, weight: .medium))
                     .foregroundStyle(NeurolineTheme.Colors.textMuted)
                     .padding(.top, 24)
@@ -160,9 +160,9 @@ struct VoiceCaptureView: View {
         case .requestingPermission:
             return "Checking microphone access..."
         case .preparingModel:
-            return "Preparing private on-device transcription..."
+            return "Preparing private transcription..."
         case .recording:
-            return "Speak naturally. Neuroline is listening on device."
+            return "Speak naturally. Neuroline is listening privately."
         case .transcribing:
             return "Turning your voice into a private thought..."
         case .transcribed:

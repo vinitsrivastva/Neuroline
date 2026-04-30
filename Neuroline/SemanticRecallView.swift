@@ -40,10 +40,10 @@ struct SemanticRecallView: View {
                             Text("Ask your memory anything.")
                                 .font(.neurolineRounded(13, weight: .semibold))
                                 .foregroundStyle(NeurolineTheme.Colors.textPrimary)
-                            Text("Recall runs locally on this device.")
+                            Text("Recall uses your saved memories.")
                                 .font(.neurolineRounded(12, weight: .regular))
                                 .foregroundStyle(NeurolineTheme.Colors.textMuted)
-                            Text("Suggestions are generated from your local memories.")
+                            Text("Suggestions are generated from your saved memories.")
                                 .font(.neurolineRounded(11, weight: .regular))
                                 .foregroundStyle(NeurolineTheme.Colors.textFaint)
                             if !viewModel.suggestions.isEmpty {
@@ -76,7 +76,7 @@ struct SemanticRecallView: View {
                             ProgressView()
                                 .controlSize(.small)
                                 .tint(NeurolineTheme.Colors.primary)
-                            Text(viewModel.statusMessage ?? "Searching your local memories…")
+                            Text(viewModel.statusMessage ?? "Searching your saved memories…")
                                 .font(.neurolineRounded(12, weight: .medium))
                                 .foregroundStyle(NeurolineTheme.Colors.textMuted)
                         }
@@ -90,7 +90,7 @@ struct SemanticRecallView: View {
                                 .font(.neurolineRounded(12, weight: .regular))
                                 .foregroundStyle(NeurolineTheme.Colors.textPrimary.opacity(0.9))
                                 .lineSpacing(3)
-                            Text("Answered on device")
+                            Text("From your saved memories")
                                 .font(.neurolineRounded(11, weight: .medium))
                                 .foregroundStyle(NeurolineTheme.Colors.textMuted)
                         }
@@ -183,7 +183,7 @@ struct SemanticRecallView: View {
                             Text("Tap ask to search your memories.")
                                 .font(.neurolineRounded(13, weight: .semibold))
                                 .foregroundStyle(NeurolineTheme.Colors.textPrimary)
-                            Text("Recall runs locally on this device.")
+                            Text("Recall uses your saved memories.")
                                 .font(.neurolineRounded(12, weight: .regular))
                                 .foregroundStyle(NeurolineTheme.Colors.textMuted)
                         }

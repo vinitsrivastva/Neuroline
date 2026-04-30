@@ -55,15 +55,15 @@ final class ModelStatusService {
             ),
             ModelStatusItem(
                 id: "local-answer",
-                title: "Local answers",
+                title: "Memory answers",
                 purpose: "Creates short answers from your saved memories.",
                 statusText: localAnswersStatus,
                 detail: localAnswersStatus == "Ready" ? nil : "Recall still works with simpler answers."
             ),
             ModelStatusItem(
                 id: "on-device-ai",
-                title: "On-device AI",
-                purpose: "Core memory features run locally on this iPhone.",
+                title: "Private memory system",
+                purpose: "Your memory features stay private on this iPhone.",
                 statusText: onDeviceStatus,
                 detail: nil
             )

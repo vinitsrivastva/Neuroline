@@ -225,7 +225,7 @@ struct VoiceCaptureMemoryOS: View {
                 Text("A thought can enter in any form.")
                     .font(.custom("Manrope-MediumItalic", size: 14))
                     .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
-                Text("Voice, text, or import — everything stays on this device.")
+                Text("Voice, text, or import — everything stays private.")
                     .font(NeurolineMemoryOS.Typography.caption())
                     .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
                     .padding(.top, NeurolineMemoryOS.Spacing.xs)
@@ -235,7 +235,7 @@ struct VoiceCaptureMemoryOS: View {
             statusRow(icon: "lock.shield", text: "Checking microphone access…", spinner: false)
 
         case .preparingModel:
-            statusRow(icon: "cpu", text: "Preparing on-device transcription…", spinner: true)
+            statusRow(icon: "cpu", text: "Preparing private transcription…", spinner: true)
 
         case .recording:
             VStack(alignment: .leading, spacing: NeurolineMemoryOS.Spacing.sm) {
@@ -251,7 +251,7 @@ struct VoiceCaptureMemoryOS: View {
                     .font(.neurolineRounded(32, weight: .medium))
                     .foregroundStyle(NeurolineMemoryOS.Colors.textPrimary)
                     .monospacedDigit()
-                Text("Transcribed on-device when you stop")
+                Text("Private transcription when you stop")
                     .font(NeurolineMemoryOS.Typography.caption())
                     .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
             }

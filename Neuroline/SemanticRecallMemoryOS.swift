@@ -295,7 +295,7 @@ struct SemanticRecallMemoryOS: View {
                 Text("Ready to recall")
                     .font(NeurolineMemoryOS.Typography.bodyMedium())
                     .foregroundStyle(NeurolineMemoryOS.Colors.textPrimary)
-                Text("Recall runs locally on this device")
+                Text("Recall uses your saved memories")
                     .font(NeurolineMemoryOS.Typography.caption())
                     .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
             }
@@ -605,7 +605,7 @@ private struct RecallEmptyState: View {
                     .foregroundStyle(NeurolineMemoryOS.Colors.textPrimary)
                     .multilineTextAlignment(.center)
 
-                Text("Recall surfaces patterns, connections, and thoughts you've saved — running entirely on this device.")
+                Text("Recall surfaces patterns, connections, and thoughts you've saved — from your saved memories.")
                     .font(NeurolineMemoryOS.Typography.body())
                     .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
                     .multilineTextAlignment(.center)
@@ -710,7 +710,7 @@ private struct MemoryAnswerCard: View {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.neurolineRounded(12, weight: .semibold))
                     .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet)
-                Text("Answered on device")
+                Text("From your saved memories")
                     .font(NeurolineMemoryOS.Typography.caption())
                     .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
                 Text("·")

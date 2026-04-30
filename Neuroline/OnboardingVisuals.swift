@@ -695,7 +695,7 @@ struct PrivacyVisual: View {
 
     private let trustChips: [(icon: String, label: String)] = [
         ("person.crop.circle.badge.xmark", "No account required"),
-        ("cpu", "On-device AI"),
+        ("cpu", "Private memory system"),
         ("square.and.arrow.up", "Export or delete anytime")
     ]
 

@@ -14,7 +14,7 @@ struct ScreenLabel: View {
 
 struct TopAppHeader: View {
     let title: String
-    var privacyText: String = "On-device"
+    var privacyText: String = "Private"
     var trailingSystemImage: String?
     var trailingAction: (() -> Void)?
 

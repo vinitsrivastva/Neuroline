@@ -27,7 +27,7 @@ enum UserFacingErrorMapper {
         if let generationError = error as? LocalGenerationError {
             switch generationError {
             case .modelMissing, .modelLoadFailed, .modelNotReady, .generationFailed, .emptyOutput:
-                return AppErrorState(message: "Local answer model is unavailable. Simpler local answers are still used.", actionTitle: nil)
+                return AppErrorState(message: "Memory answers are unavailable right now. Simpler memory answers are still used.", actionTitle: nil)
             case .promptTooLong:
                 return AppErrorState(message: "This question is a bit long. Try a shorter one.", actionTitle: nil)
             }

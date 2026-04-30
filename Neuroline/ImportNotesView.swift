@@ -140,7 +140,7 @@ struct ImportNotesView: View {
                                         .font(.neurolineRounded(12, weight: .regular))
                                         .foregroundStyle(NeurolineTheme.Colors.textMuted)
                                 }
-                                Text("Imported notes are being prepared for local recall.")
+                                Text("Imported notes are being prepared for memory recall.")
                                     .font(.neurolineRounded(12, weight: .regular))
                                     .foregroundStyle(NeurolineTheme.Colors.textMuted)
                                 Button("Close") { dismiss() }

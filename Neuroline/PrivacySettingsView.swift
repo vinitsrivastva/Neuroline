@@ -40,7 +40,7 @@ struct PrivacySettingsView: View {
                             }
                         }
 
-                        settingsSection("On-device capabilities") {
+                        settingsSection("Private memory features") {
                             VStack(spacing: NeurolineMemoryOS.Spacing.sm) {
                                 ForEach(viewModel.modelStatuses) { item in
                                     capabilityTile(item)
@@ -245,7 +245,7 @@ struct PrivacySettingsView: View {
                         .foregroundStyle(NeurolineMemoryOS.Colors.textPrimary)
                 }
 
-                Text("Neuroline is designed as a private memory layer. Your captured thoughts, local recall, and reflections stay on this iPhone in this version.")
+                Text("Neuroline is designed as a private memory layer. Your captured thoughts, memory recall, and reflections stay on this iPhone in this version.")
                     .font(NeurolineMemoryOS.Typography.body())
                     .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
                     .lineSpacing(3)
@@ -297,7 +297,7 @@ struct PrivacySettingsView: View {
                     content: {
                         VStack(alignment: .leading, spacing: 8) {
                             storageRow(
-                                "Local memories",
+                                "Private memories",
                                 viewModel.formatBytes(viewModel.storage.thoughtsDatabaseBytes)
                             )
                             thinDivider
@@ -348,7 +348,7 @@ struct PrivacySettingsView: View {
     private var legalCard: some View {
         memoryOSCard {
             VStack(alignment: .leading, spacing: 6) {
-                Text("Review how Neuroline handles privacy, subscriptions, and local intelligence notices.")
+                Text("Review how Neuroline handles privacy, subscriptions, and private memory features.")
                     .font(NeurolineMemoryOS.Typography.caption())
                     .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
                     .lineSpacing(2)
@@ -469,7 +469,7 @@ struct PrivacySettingsView: View {
         case "voice":         return "Turns voice into saved thoughts on this device."
         case "memory-search": return "Finds related memories by meaning."
         case "local-answer":  return "Helps surface themes across your saved thoughts."
-        case "on-device-ai":  return "Core memory features run locally in this version."
+        case "on-device-ai":  return "Your memory features stay private in this version."
         default:              return item.purpose
         }
     }

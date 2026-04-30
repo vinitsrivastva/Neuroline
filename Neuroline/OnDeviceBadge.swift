@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct OnDeviceBadge: View {
-    var label: String = "On-device"
+    var label: String = "Private"
 
     var body: some View {
         HStack(spacing: 5) {

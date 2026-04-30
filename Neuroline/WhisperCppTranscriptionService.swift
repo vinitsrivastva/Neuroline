@@ -15,13 +15,13 @@ enum WhisperTranscriptionError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .modelMissing:
-            return "On-device transcription model is missing."
+            return "Private transcription is unavailable."
         case .modelLoadFailed:
-            return "Unable to load on-device transcription model."
+            return "Unable to start private transcription."
         case .invalidAudioFile:
             return "Audio file is invalid. Please provide 16 kHz mono 16-bit PCM WAV."
         case .transcriptionFailed:
-            return "On-device transcription failed."
+            return "Private transcription failed."
         case .emptyTranscript:
             return "No speech detected in this audio."
         }

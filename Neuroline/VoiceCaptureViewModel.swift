@@ -236,7 +236,7 @@ final class VoiceCaptureViewModel: ObservableObject {
             case .emptyTranscript:
                 return "I couldn't hear enough to create a thought. Please try again."
             case .transcriptionFailed, .modelLoadFailed:
-                return "Something went wrong while transcribing on device. Please try again."
+                return "Something went wrong with private transcription. Please try again."
             }
         }
 
@@ -244,7 +244,7 @@ final class VoiceCaptureViewModel: ObservableObject {
             return "Microphone access is needed for voice capture."
         }
 
-        return "Something went wrong while transcribing on device. Please try again."
+        return "Something went wrong with private transcription. Please try again."
     }
 
     private func syncDerivedState() {
