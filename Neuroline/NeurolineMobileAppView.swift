@@ -36,38 +36,8 @@ struct NeurolineMobileAppView: View {
             }
         }
 
-        Group {
-            if #available(iOS 26.0, *) {
-                tabContainer
-                    .tabViewBottomAccessory {
-                        if selectedPage != .capture {
-                            HStack {
-                                Spacer()
-                                QuickCaptureButton {
-                                    withAnimation(.timingCurve(0.16, 1, 0.3, 1, duration: NeurolineTheme.Motion.pager)) {
-                                        selectedPage = .capture
-                                    }
-                                }
-                            }
-                            .padding(.horizontal, NeurolineMemoryOS.Spacing.md)
-                        }
-                    }
-            } else {
-                tabContainer
-                    .overlay(alignment: .bottomTrailing) {
-                        if selectedPage != .capture {
-                            QuickCaptureButton {
-                                withAnimation(.timingCurve(0.16, 1, 0.3, 1, duration: NeurolineTheme.Motion.pager)) {
-                                    selectedPage = .capture
-                                }
-                            }
-                            .padding(.trailing, NeurolineMemoryOS.Spacing.lg)
-                            .padding(.bottom, 70)
-                        }
-                    }
-            }
-        }
-        .animation(.timingCurve(0.16, 1, 0.3, 1, duration: NeurolineTheme.Motion.slow), value: selectedPage)
+        tabContainer
+            .animation(.timingCurve(0.16, 1, 0.3, 1, duration: NeurolineTheme.Motion.slow), value: selectedPage)
     }
 }
 
