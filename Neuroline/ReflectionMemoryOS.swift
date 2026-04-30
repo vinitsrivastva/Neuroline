@@ -111,19 +111,6 @@ struct ReflectionMemoryOS: View {
                     .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
             }
             Spacer()
-            Button(action: onOpenSettings) {
-                Image(systemName: "gearshape.fill")
-                    .font(.neurolineRounded(17, weight: .medium))
-                    .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
-                    .frame(width: 44, height: 44)
-                    .background(
-                        Circle().fill(NeurolineMemoryOS.Colors.surfaceElevated)
-                    )
-                    .overlay(Circle().strokeBorder(NeurolineMemoryOS.Colors.borderSubtle, lineWidth: 1))
-                    .shadow(color: NeurolineMemoryOS.Elevation.card().0, radius: 8, x: 0, y: 2)
-            }
-            .buttonStyle(MemoryButtonStyle())
-            .accessibilityLabel("Settings")
         }
     }
 

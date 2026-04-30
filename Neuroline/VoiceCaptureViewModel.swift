@@ -124,11 +124,32 @@ final class VoiceCaptureViewModel: ObservableObject {
         state = .transcribing
         do {
             let transcript = try await whisperService.transcribe(audioURL: audioURL)
-            transcriptText = transcript
+            let cleanedTranscript = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+            if isBlankTranscriptMarker(cleanedTranscript) {
+                // Treat blank audio as a no-op: discard and return to ready state.
+                recorderService.deleteRecording(at: audioURL)
+                transcriptText = ""
+                saveStatusMessage = nil
+                lastAudioURL = nil
+                clearError()
+                state = .idle
+                return
+            }
+            transcriptText = cleanedTranscript
             state = .transcribed
             recorderService.deleteRecording(at: audioURL)
             lastAudioURL = nil
         } catch {
+            if let whisperError = error as? WhisperTranscriptionError, whisperError == .emptyTranscript {
+                // Silent discard for empty/blank captures.
+                recorderService.deleteRecording(at: audioURL)
+                transcriptText = ""
+                saveStatusMessage = nil
+                lastAudioURL = nil
+                clearError()
+                state = .idle
+                return
+            }
             fail(with: mapErrorToMessage(error))
         }
     }
@@ -158,7 +179,7 @@ final class VoiceCaptureViewModel: ObservableObject {
     func saveThought() {
         guard !isSavingThought else { return }
         let content = transcriptText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !content.isEmpty else {
+        guard !isBlankTranscriptMarker(content) else {
             let message = "I couldn't save this thought locally. Please try again."
             errorMessage = message
             state = .failed(message)
@@ -255,5 +276,25 @@ final class VoiceCaptureViewModel: ObservableObject {
         isRecording = (state == .recording)
         isTranscribing = (state == .transcribing)
         isPreparingModel = (state == .preparingModel)
+    }
+
+    private func isBlankTranscriptMarker(_ text: String) -> Bool {
+        let cleaned = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if cleaned.isEmpty { return true }
+        let normalized = cleaned
+            .replacingOccurrences(of: "_", with: "")
+            .replacingOccurrences(of: "-", with: "")
+            .replacingOccurrences(of: "[", with: "")
+            .replacingOccurrences(of: "]", with: "")
+            .replacingOccurrences(of: " ", with: "")
+            .lowercased()
+        let blankMarkers: Set<String> = [
+            "blankaudio",
+            "nospeech",
+            "emptyaudio",
+            "emptytranscript",
+            "silence"
+        ]
+        return blankMarkers.contains(normalized)
     }
 }

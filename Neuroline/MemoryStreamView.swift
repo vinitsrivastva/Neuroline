@@ -85,16 +85,6 @@ struct MemoryStreamView: View {
                     .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
             }
             Spacer()
-            Button { showImportSheet = true } label: {
-                Image(systemName: "square.and.arrow.down")
-                    .font(.neurolineRounded(15, weight: .semibold))
-                    .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet)
-                    .frame(width: 40, height: 40)
-                    .background(NeurolineMemoryOS.Colors.neuralViolet.opacity(0.10))
-                    .clipShape(Circle())
-                    .overlay(Circle().strokeBorder(NeurolineMemoryOS.Colors.border, lineWidth: 1))
-            }
-            .buttonStyle(MemoryButtonStyle())
         }
     }
 

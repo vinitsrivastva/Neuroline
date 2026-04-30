@@ -4,6 +4,7 @@ struct PrivacySettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @StateObject private var viewModel = PrivacySettingsViewModel()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage("neuroline.isPro") private var isPro = false
     let showsDoneButton: Bool
 
     @State private var showProSheet = false
@@ -30,7 +31,9 @@ struct PrivacySettingsView: View {
                         )
 
                     VStack(alignment: .leading, spacing: NeurolineMemoryOS.Spacing.lg) {
-                        proUpgradeCard
+                        if !isPro {
+                            proUpgradeCard
+                        }
 
                         privacyPromiseCard
 
@@ -126,6 +129,11 @@ struct PrivacySettingsView: View {
 
                 OnDeviceMemoryBadge()
                     .padding(.top, 2)
+
+                if isPro {
+                    proMemberPill
+                        .padding(.top, 2)
+                }
             }
 
             Spacer(minLength: NeurolineMemoryOS.Spacing.md)
@@ -261,6 +269,28 @@ struct PrivacySettingsView: View {
                 .padding(.top, 2)
             }
         }
+    }
+
+    private var proMemberPill: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "crown.fill")
+                .font(.neurolineRounded(11, weight: .semibold))
+                .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet)
+
+            Text("Pro member")
+                .font(NeurolineMemoryOS.Typography.caption())
+                .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
+        .background(NeurolineMemoryOS.Colors.neuralViolet.opacity(0.10))
+        .overlay(
+            Capsule()
+                .strokeBorder(NeurolineMemoryOS.Colors.neuralViolet.opacity(0.30), lineWidth: 1)
+        )
+        .clipShape(Capsule())
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Pro member")
     }
 
     // MARK: - Data Controls Card

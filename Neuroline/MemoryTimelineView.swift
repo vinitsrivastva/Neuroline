@@ -3,7 +3,6 @@ import SwiftUI
 struct MemoryTimelineView: View {
     @StateObject private var viewModel: MemoryTimelineViewModel
     @State private var selectedThought: Thought?
-    @State private var isImportPresented = false
 
     init(thoughtRepository: ThoughtRepository = AppServices.shared.thoughtRepository) {
         _viewModel = StateObject(wrappedValue: MemoryTimelineViewModel(thoughtRepository: thoughtRepository))
@@ -15,12 +14,6 @@ struct MemoryTimelineView: View {
                 HStack {
                     ScreenLabel(text: "THIS WEEK")
                     Spacer()
-                    Button("Import") {
-                        isImportPresented = true
-                    }
-                    .buttonStyle(.plain)
-                    .font(.neurolineRounded(11, weight: .semibold))
-                    .foregroundStyle(NeurolineTheme.Colors.primary)
                 }
                 .padding(.top, NeurolineTheme.Spacing.screenTop - 8)
                 .padding(.bottom, 12)
@@ -88,12 +81,6 @@ struct MemoryTimelineView: View {
                         Text("Start by saying what’s on your mind.")
                             .font(.neurolineRounded(12, weight: .regular))
                             .foregroundStyle(NeurolineTheme.Colors.textMuted)
-                        Button("Import old notes") {
-                            isImportPresented = true
-                        }
-                        .buttonStyle(.plain)
-                        .font(.neurolineRounded(12, weight: .semibold))
-                        .foregroundStyle(NeurolineTheme.Colors.primary)
                     }
                     .padding(NeurolineTheme.Spacing.cardPadding)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -150,11 +137,6 @@ struct MemoryTimelineView: View {
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
             .presentationBackground(NeurolineTheme.Colors.appBackground)
-        }
-        .sheet(isPresented: $isImportPresented) {
-            ImportNotesView()
-                .presentationDetents([.large])
-                .presentationDragIndicator(.visible)
         }
     }
 
