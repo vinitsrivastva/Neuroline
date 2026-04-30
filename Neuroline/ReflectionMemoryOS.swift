@@ -97,8 +97,9 @@ struct ReflectionMemoryOS: View {
         }
         .sheet(isPresented: $showProUpgrade) {
             NeurolineProView(
-                onContinueFree: { showProUpgrade = false },
-                onDismiss: { showProUpgrade = false }
+                onDismiss: { showProUpgrade = false },
+                mode: .inAppUpgrade,
+                upgradeSource: .reflectionLimit
             )
         }
     }

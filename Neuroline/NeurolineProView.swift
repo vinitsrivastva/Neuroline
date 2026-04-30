@@ -1,17 +1,67 @@
 import SwiftUI
 
-// MARK: - Neuroline Pro — Pricing & Subscription Screen
-// Full-screen immersive paywall using the Neuroline Memory OS design language.
-// Present as a .sheet from anywhere — integrates with existing app architecture.
+// MARK: - Plan Screen Mode
+
+enum PlanScreenMode: Equatable {
+    case onboardingChoice   // Post-onboarding: show Free + Pro, allow "Continue Free"
+    case inAppUpgrade       // In-app: show current plan mini-card + Pro upgrade only
+}
+
+// MARK: - Upgrade Source (for contextual in-app copy)
+
+enum UpgradeSource {
+    case general
+    case recallLimit
+    case reflectionLimit
+    case thoughtLimit
+    case importLimit
+
+    var eyebrow: String {
+        switch self {
+        case .general:          return "NEUROLINE PRO"
+        case .recallLimit:      return "MEMORY RECALL"
+        case .reflectionLimit:  return "REFLECTION"
+        case .thoughtLimit:     return "MEMORY SPACE"
+        case .importLimit:      return "IMPORT"
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .general:          return "Unlock your full memory layer"
+        case .recallLimit:      return "Recall without daily limits"
+        case .reflectionLimit:  return "Unlock deeper reflection"
+        case .thoughtLimit:     return "Keep building your memory"
+        case .importLimit:      return "Bring in your old notes"
+        }
+    }
+
+    var subtitle: String {
+        switch self {
+        case .general:
+            return "Upgrade to recall more, reflect deeper, and keep building without limits."
+        case .recallLimit:
+            return "Free Starter includes 1 memory recall per day. Pro gives unlimited recall from your private memory layer."
+        case .reflectionLimit:
+            return "See longer-term patterns, connected threads, and unlimited reflection refreshes."
+        case .thoughtLimit:
+            return "Free Starter is limited to 20 thoughts. Pro gives you unlimited capture."
+        case .importLimit:
+            return "Pro lets you import old notes and build a richer memory timeline."
+        }
+    }
+}
+
+// MARK: - Neuroline Pro View
 
 struct NeurolineProView: View {
 
     // MARK: - Configuration
 
-    /// Called when the user taps "Continue Free" or dismisses without purchasing.
     var onContinueFree: (() -> Void)? = nil
-    /// Called on a successful dismiss (can be the same as onContinueFree).
     var onDismiss: (() -> Void)? = nil
+    var mode: PlanScreenMode = .onboardingChoice
+    var upgradeSource: UpgradeSource = .general
 
     // MARK: - State
 
@@ -22,7 +72,10 @@ struct NeurolineProView: View {
 
     @State private var appeared = false
     @State private var proGlowOpacity: Double = 0.45
+    @State private var onboardingSelection: OnboardingPlanSelection = .pro
     @Namespace private var billingNS
+
+    private enum OnboardingPlanSelection { case free, pro }
 
     // MARK: - Body
 
@@ -31,16 +84,14 @@ struct NeurolineProView: View {
             FluidicMemoryBackground()
 
             VStack(spacing: 0) {
-                // Close row — outside scroll so it never moves
                 closeRow
 
                 ScrollView(.vertical, showsIndicators: false) {
                     VStack(spacing: 0) {
                         heroSection
-                        proCardSection
-                        freeCardSection
+                        mainContent
                         trustSection
-                        Spacer(minLength: 160) // clearance for sticky CTA
+                        Spacer(minLength: 180)
                     }
                     .padding(.horizontal, NeurolineMemoryOS.Spacing.xl)
                 }
@@ -49,7 +100,7 @@ struct NeurolineProView: View {
         .safeAreaInset(edge: .bottom) { bottomCTASection }
         .preferredColorScheme(appearanceManager.currentMode.colorScheme)
         .onAppear {
-            vm.onPurchaseMonthly = nil // wire to StoreKit / RevenueCat here
+            vm.onPurchaseMonthly = nil
             vm.onPurchaseYearly  = nil
 
             DispatchQueue.main.async {
@@ -64,9 +115,7 @@ struct NeurolineProView: View {
         }
     }
 
-    // ─────────────────────────────────────────────────────────────
-    // MARK: Close Row
-    // ─────────────────────────────────────────────────────────────
+    // MARK: - Close Row
 
     private var closeRow: some View {
         HStack {
@@ -80,10 +129,7 @@ struct NeurolineProView: View {
                     .frame(width: 32, height: 32)
                     .background(NeurolineMemoryOS.Colors.surfaceElevated)
                     .clipShape(Circle())
-                    .overlay(
-                        Circle()
-                            .strokeBorder(NeurolineMemoryOS.Colors.border, lineWidth: 1)
-                    )
+                    .overlay(Circle().strokeBorder(NeurolineMemoryOS.Colors.border, lineWidth: 1))
             }
             .buttonStyle(MemoryButtonStyle())
             .accessibilityLabel("Close")
@@ -92,13 +138,19 @@ struct NeurolineProView: View {
         .padding(.top, NeurolineMemoryOS.Spacing.md)
     }
 
-    // ─────────────────────────────────────────────────────────────
-    // MARK: Hero Section
-    // ─────────────────────────────────────────────────────────────
+    // MARK: - Hero Section
 
+    @ViewBuilder
     private var heroSection: some View {
+        if mode == .onboardingChoice {
+            onboardingHero
+        } else {
+            upgradeHero
+        }
+    }
+
+    private var onboardingHero: some View {
         VStack(spacing: NeurolineMemoryOS.Spacing.md) {
-            // Memory spark icon
             ZStack {
                 Circle()
                     .fill(
@@ -108,9 +160,7 @@ struct NeurolineProView: View {
                                 NeurolineMemoryOS.Colors.neuralViolet.opacity(0.12),
                                 .clear
                             ],
-                            center: .center,
-                            startRadius: 0,
-                            endRadius: 44
+                            center: .center, startRadius: 0, endRadius: 44
                         )
                     )
                     .frame(width: 88, height: 88)
@@ -124,21 +174,13 @@ struct NeurolineProView: View {
                                     NeurolineMemoryOS.Colors.neuralViolet,
                                     NeurolineMemoryOS.Colors.memoryBlue.opacity(0.82)
                                 ],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
+                                startPoint: .topLeading, endPoint: .bottomTrailing
                             )
                         )
                         .frame(width: 54, height: 54)
 
-                    // Pearl specular
                     Ellipse()
-                        .fill(
-                            LinearGradient(
-                                colors: [.white.opacity(0.36), .clear],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
+                        .fill(LinearGradient(colors: [.white.opacity(0.36), .clear], startPoint: .topLeading, endPoint: .bottomTrailing))
                         .frame(width: 28, height: 18)
                         .offset(x: -8, y: -8)
                         .blendMode(.plusLighter)
@@ -147,10 +189,7 @@ struct NeurolineProView: View {
                         .font(.neurolineRounded(22, weight: .semibold))
                         .foregroundStyle(.white)
                 }
-                .shadow(
-                    color: NeurolineMemoryOS.Colors.neuralViolet.opacity(0.5),
-                    radius: 18
-                )
+                .shadow(color: NeurolineMemoryOS.Colors.neuralViolet.opacity(0.5), radius: 18)
             }
             .padding(.top, NeurolineMemoryOS.Spacing.sm)
 
@@ -173,29 +212,129 @@ struct NeurolineProView: View {
         .padding(.bottom, NeurolineMemoryOS.Spacing.xxl)
         .opacity(appeared ? 1 : 0)
         .offset(y: appeared ? 0 : 22)
-        .animation(
-            reduceMotion ? .none : .spring(response: 0.68, dampingFraction: 0.84),
-            value: appeared
-        )
+        .animation(reduceMotion ? .none : .spring(response: 0.68, dampingFraction: 0.84), value: appeared)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Choose your memory space. Start free, upgrade when Neuroline becomes part of how you think.")
     }
 
-    // ─────────────────────────────────────────────────────────────
-    // MARK: Pro Card
-    // ─────────────────────────────────────────────────────────────
+    private var upgradeHero: some View {
+        VStack(spacing: NeurolineMemoryOS.Spacing.sm) {
+            Text(upgradeSource.eyebrow)
+                .font(.neurolineRounded(11, weight: .semibold))
+                .kerning(1.5)
+                .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet.opacity(0.82))
+
+            Text(upgradeSource.title)
+                .font(.custom("Manrope-Bold", size: 26))
+                .foregroundStyle(NeurolineMemoryOS.Colors.textPrimary)
+                .multilineTextAlignment(.center)
+
+            Text(upgradeSource.subtitle)
+                .font(NeurolineMemoryOS.Typography.body())
+                .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
+                .multilineTextAlignment(.center)
+                .lineSpacing(3)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.top, NeurolineMemoryOS.Spacing.md)
+        .padding(.bottom, NeurolineMemoryOS.Spacing.xl)
+        .opacity(appeared ? 1 : 0)
+        .offset(y: appeared ? 0 : 16)
+        .animation(reduceMotion ? .none : .spring(response: 0.68, dampingFraction: 0.84), value: appeared)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(upgradeSource.title). \(upgradeSource.subtitle)")
+    }
+
+    // MARK: - Main Content (mode-branching)
+
+    @ViewBuilder
+    private var mainContent: some View {
+        if mode == .inAppUpgrade {
+            currentPlanMiniCard
+                .padding(.bottom, NeurolineMemoryOS.Spacing.md)
+                .opacity(appeared ? 1 : 0)
+                .offset(y: appeared ? 0 : 12)
+                .animation(
+                    reduceMotion ? .none : .spring(response: 0.66, dampingFraction: 0.84).delay(0.08),
+                    value: appeared
+                )
+        }
+
+        proCardSection
+
+        if mode == .onboardingChoice {
+            freeStarterCard
+                .padding(.top, NeurolineMemoryOS.Spacing.md)
+                .opacity(appeared ? 1 : 0)
+                .offset(y: appeared ? 0 : 14)
+                .animation(
+                    reduceMotion ? .none : .spring(response: 0.66, dampingFraction: 0.84).delay(0.18),
+                    value: appeared
+                )
+        }
+    }
+
+    // MARK: - Current Plan Mini-Card (inAppUpgrade only)
+
+    private var currentPlanMiniCard: some View {
+        HStack(spacing: NeurolineMemoryOS.Spacing.md) {
+            ZStack {
+                Circle()
+                    .fill(NeurolineMemoryOS.Colors.surfaceTinted)
+                    .frame(width: 38, height: 38)
+                Image(systemName: "person.fill")
+                    .font(.neurolineRounded(14, weight: .medium))
+                    .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
+            }
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text("CURRENT PLAN")
+                    .font(NeurolineMemoryOS.Typography.micro())
+                    .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
+                    .kerning(0.7)
+                Text("Free Starter")
+                    .font(NeurolineMemoryOS.Typography.bodyMedium())
+                    .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
+                Text("Daily recall and weekly reflection limits apply.")
+                    .font(NeurolineMemoryOS.Typography.caption())
+                    .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
+                    .lineSpacing(1.5)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Spacer(minLength: 0)
+        }
+        .padding(NeurolineMemoryOS.Spacing.lg)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(NeurolineMemoryOS.Colors.surfaceElevated.opacity(0.55))
+        .overlay(
+            RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.md, style: .continuous)
+                .strokeBorder(NeurolineMemoryOS.Colors.borderSubtle, lineWidth: 1)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.md, style: .continuous))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Current plan: Free Starter. Daily recall and weekly reflection limits apply.")
+    }
+
+    // MARK: - Pro Card
 
     private var proCardSection: some View {
-        VStack(spacing: 0) {
-            // Plan header
+        let proIsSelected = mode == .onboardingChoice && onboardingSelection == .pro
+        let activeBorderOpacity = mode == .inAppUpgrade ? proGlowOpacity : (proIsSelected ? proGlowOpacity : proGlowOpacity * 0.45)
+
+        return VStack(spacing: 0) {
+            // Header
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Neuroline Pro")
                         .font(NeurolineMemoryOS.Typography.sectionTitle())
                         .foregroundStyle(NeurolineMemoryOS.Colors.textPrimary)
-                    Text("Your full private AI memory layer.")
+                    Text(mode == .inAppUpgrade
+                         ? "Unlimited recall, deeper reflection, and your full private memory timeline."
+                         : "Your full private AI memory layer.")
                         .font(NeurolineMemoryOS.Typography.caption())
                         .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer()
                 recommendedBadge
@@ -206,12 +345,10 @@ struct NeurolineProView: View {
 
             proCardDivider
 
-            // Billing toggle
             billingToggle
                 .padding(.horizontal, NeurolineMemoryOS.Spacing.xl)
                 .padding(.top, NeurolineMemoryOS.Spacing.lg)
 
-            // Price display
             priceDisplay
                 .padding(.horizontal, NeurolineMemoryOS.Spacing.xl)
                 .padding(.top, NeurolineMemoryOS.Spacing.md)
@@ -219,11 +356,9 @@ struct NeurolineProView: View {
 
             proCardDivider
 
-            // Feature list
             VStack(spacing: 0) {
                 ForEach(Array(ProFeature.allCases.enumerated()), id: \.offset) { i, feature in
                     proFeatureRow(feature)
-
                     if i < ProFeature.allCases.count - 1 {
                         Rectangle()
                             .fill(NeurolineMemoryOS.Colors.borderSubtle)
@@ -240,26 +375,33 @@ struct NeurolineProView: View {
                 .strokeBorder(
                     LinearGradient(
                         colors: [
-                            NeurolineMemoryOS.Colors.neuralViolet.opacity(proGlowOpacity),
-                            NeurolineMemoryOS.Colors.memoryBlue.opacity(proGlowOpacity * 0.62)
+                            NeurolineMemoryOS.Colors.neuralViolet.opacity(activeBorderOpacity),
+                            NeurolineMemoryOS.Colors.memoryBlue.opacity(activeBorderOpacity * 0.62)
                         ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
+                        startPoint: .topLeading, endPoint: .bottomTrailing
                     ),
                     lineWidth: 1.5
                 )
         )
         .clipShape(RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.xl, style: .continuous))
-        .shadow(
-            color: NeurolineMemoryOS.Colors.neuralViolet.opacity(0.16),
-            radius: 24, x: 0, y: 8
-        )
+        .shadow(color: NeurolineMemoryOS.Colors.neuralViolet.opacity(proIsSelected || mode == .inAppUpgrade ? 0.16 : 0.08), radius: 24, x: 0, y: 8)
+        .contentShape(RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.xl, style: .continuous))
+        .onTapGesture {
+            if mode == .onboardingChoice {
+                withAnimation(reduceMotion ? .none : .spring(response: 0.35, dampingFraction: 0.75)) {
+                    onboardingSelection = .pro
+                }
+            }
+        }
         .opacity(appeared ? 1 : 0)
         .offset(y: appeared ? 0 : 18)
         .animation(
-            reduceMotion ? .none : .spring(response: 0.66, dampingFraction: 0.84).delay(0.1),
+            reduceMotion ? .none : .spring(response: 0.66, dampingFraction: 0.84).delay(mode == .inAppUpgrade ? 0.14 : 0.10),
             value: appeared
         )
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Neuroline Pro plan. Recommended.")
+        .accessibilityAddTraits(mode == .onboardingChoice && proIsSelected ? [.isSelected] : [])
     }
 
     private var recommendedBadge: some View {
@@ -270,86 +412,59 @@ struct NeurolineProView: View {
             .padding(.vertical, 5)
             .background(
                 LinearGradient(
-                    colors: [
-                        NeurolineMemoryOS.Colors.neuralViolet,
-                        NeurolineMemoryOS.Colors.memoryBlue.opacity(0.9)
-                    ],
-                    startPoint: .leading,
-                    endPoint: .trailing
+                    colors: [NeurolineMemoryOS.Colors.neuralViolet, NeurolineMemoryOS.Colors.memoryBlue.opacity(0.9)],
+                    startPoint: .leading, endPoint: .trailing
                 )
             )
             .clipShape(Capsule())
     }
 
     private var proCardDivider: some View {
-        Rectangle()
-            .fill(NeurolineMemoryOS.Colors.border)
-            .frame(height: 1)
+        Rectangle().fill(NeurolineMemoryOS.Colors.border).frame(height: 1)
     }
 
-    // MARK: Billing Toggle
+    // MARK: - Billing Toggle
 
     private var billingToggle: some View {
         HStack(spacing: 0) {
             ForEach(SubscriptionViewModel.BillingOption.allCases) { option in
                 let isSelected = vm.selectedBilling == option
-
                 Button {
-                    if !reduceMotion {
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    }
+                    if !reduceMotion { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
                     withAnimation(reduceMotion ? .none : .spring(response: 0.35, dampingFraction: 0.72)) {
                         vm.selectedBilling = option
                     }
                 } label: {
                     ZStack {
-                        // Sliding selection capsule
                         if isSelected {
                             Capsule()
                                 .fill(
                                     LinearGradient(
-                                        colors: [
-                                            NeurolineMemoryOS.Colors.neuralViolet,
-                                            NeurolineMemoryOS.Colors.memoryBlue.opacity(0.88)
-                                        ],
-                                        startPoint: .leading,
-                                        endPoint: .trailing
+                                        colors: [NeurolineMemoryOS.Colors.neuralViolet, NeurolineMemoryOS.Colors.memoryBlue.opacity(0.88)],
+                                        startPoint: .leading, endPoint: .trailing
                                     )
                                 )
-                                .shadow(
-                                    color: NeurolineMemoryOS.Colors.neuralViolet.opacity(0.28),
-                                    radius: 8, x: 0, y: 3
-                                )
+                                .shadow(color: NeurolineMemoryOS.Colors.neuralViolet.opacity(0.28), radius: 8, x: 0, y: 3)
                                 .matchedGeometryEffect(id: "billing-selection", in: billingNS)
                         }
 
                         HStack(spacing: 5) {
                             Text(option.rawValue)
                                 .font(NeurolineMemoryOS.Typography.bodyMedium())
-                                .foregroundStyle(
-                                    isSelected
-                                        ? .white
-                                        : NeurolineMemoryOS.Colors.textSecondary
-                                )
+                                .foregroundStyle(isSelected ? .white : NeurolineMemoryOS.Colors.textSecondary)
 
-                            // Savings badge on the Yearly option
                             if option == .yearly, let savings = vm.yearlySavingsLabel {
                                 Text(savings)
                                     .font(NeurolineMemoryOS.Typography.micro())
-                                    .foregroundStyle(
-                                        isSelected
-                                            ? .white.opacity(0.9)
-                                            : NeurolineMemoryOS.Colors.neuralViolet
-                                    )
+                                    .foregroundStyle(isSelected ? .white.opacity(0.9) : NeurolineMemoryOS.Colors.neuralViolet)
                                     .padding(.horizontal, 7)
                                     .padding(.vertical, 3)
                                     .background(
-                                        Capsule()
-                                            .fill(
-                                                isSelected
-                                                    ? Color.white.opacity(0.22)
-                                                    : NeurolineMemoryOS.Colors.neuralViolet.opacity(0.10)
-                                            )
+                                        Capsule().fill(
+                                            isSelected
+                                                ? Color.white.opacity(0.22)
+                                                : NeurolineMemoryOS.Colors.neuralViolet.opacity(0.10)
+                                        )
                                     )
                                     .transition(.opacity.combined(with: .scale(scale: 0.88)))
                             }
@@ -371,14 +486,11 @@ struct NeurolineProView: View {
         .background(
             Capsule()
                 .fill(NeurolineMemoryOS.Colors.canvas.opacity(0.5))
-                .overlay(
-                    Capsule()
-                        .strokeBorder(NeurolineMemoryOS.Colors.border, lineWidth: 1)
-                )
+                .overlay(Capsule().strokeBorder(NeurolineMemoryOS.Colors.border, lineWidth: 1))
         )
     }
 
-    // MARK: Price Display
+    // MARK: - Price Display
 
     private var priceDisplay: some View {
         VStack(alignment: .leading, spacing: 3) {
@@ -387,7 +499,6 @@ struct NeurolineProView: View {
                     .font(.custom("Manrope-Bold", size: 44))
                     .foregroundStyle(NeurolineMemoryOS.Colors.textPrimary)
                     .contentTransition(.opacity)
-
                 Text(vm.selectedBilling == .monthly ? "/ month" : "/ year")
                     .font(NeurolineMemoryOS.Typography.body())
                     .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
@@ -406,7 +517,7 @@ struct NeurolineProView: View {
         .animation(reduceMotion ? .none : .easeInOut(duration: 0.22), value: vm.selectedBilling)
     }
 
-    // MARK: Pro Feature Row
+    // MARK: - Pro Feature Row
 
     private func proFeatureRow(_ feature: ProFeature) -> some View {
         HStack(spacing: 12) {
@@ -418,7 +529,6 @@ struct NeurolineProView: View {
                     .font(.neurolineRounded(13, weight: .semibold))
                     .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet)
             }
-
             VStack(alignment: .leading, spacing: 1) {
                 Text(feature.title)
                     .font(NeurolineMemoryOS.Typography.cardTitle())
@@ -429,31 +539,40 @@ struct NeurolineProView: View {
                         .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
                 }
             }
-
             Spacer()
         }
         .padding(.horizontal, NeurolineMemoryOS.Spacing.xl)
         .padding(.vertical, 11)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(
-            feature.detail != nil
-                ? "\(feature.title). \(feature.detail!)"
-                : feature.title
-        )
+        .accessibilityLabel(feature.detail != nil ? "\(feature.title). \(feature.detail!)" : feature.title)
     }
 
-    // ─────────────────────────────────────────────────────────────
-    // MARK: Free Card
-    // ─────────────────────────────────────────────────────────────
+    // MARK: - Free Starter Card (onboardingChoice only)
 
-    private var freeCardSection: some View {
-        VStack(alignment: .leading, spacing: 0) {
+    private var freeStarterCard: some View {
+        let freeIsSelected = onboardingSelection == .free
+
+        return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Free")
-                        .font(NeurolineMemoryOS.Typography.cardTitle())
-                        .foregroundStyle(NeurolineMemoryOS.Colors.textPrimary)
-                    Text("Start your private thinking space.")
+                    HStack(spacing: 6) {
+                        Text("Free Starter")
+                            .font(NeurolineMemoryOS.Typography.cardTitle())
+                            .foregroundStyle(NeurolineMemoryOS.Colors.textPrimary)
+                        if freeIsSelected {
+                            Text("Selected")
+                                .font(NeurolineMemoryOS.Typography.micro())
+                                .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet)
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 3)
+                                .background(NeurolineMemoryOS.Colors.neuralViolet.opacity(0.09))
+                                .clipShape(Capsule())
+                                .transition(.opacity.combined(with: .scale(scale: 0.85)))
+                        }
+                    }
+                    .animation(reduceMotion ? .none : .spring(response: 0.35, dampingFraction: 0.75), value: freeIsSelected)
+
+                    Text("Start building your private memory space.")
                         .font(NeurolineMemoryOS.Typography.caption())
                         .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
                 }
@@ -469,11 +588,8 @@ struct NeurolineProView: View {
             }
             .padding(NeurolineMemoryOS.Spacing.lg)
 
-            Rectangle()
-                .fill(NeurolineMemoryOS.Colors.borderSubtle)
-                .frame(height: 1)
+            Rectangle().fill(NeurolineMemoryOS.Colors.borderSubtle).frame(height: 1)
 
-            // Free features — 2-column grid
             LazyVGrid(
                 columns: [GridItem(.flexible()), GridItem(.flexible())],
                 spacing: NeurolineMemoryOS.Spacing.sm
@@ -495,31 +611,38 @@ struct NeurolineProView: View {
             }
             .padding(NeurolineMemoryOS.Spacing.lg)
         }
-        .background(NeurolineMemoryOS.Colors.surface)
+        .background(freeIsSelected ? NeurolineMemoryOS.Colors.surfaceElevated : NeurolineMemoryOS.Colors.surface)
         .overlay(
             RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.lg, style: .continuous)
-                .strokeBorder(NeurolineMemoryOS.Colors.border, lineWidth: 1)
+                .strokeBorder(
+                    freeIsSelected
+                        ? NeurolineMemoryOS.Colors.neuralViolet.opacity(0.35)
+                        : NeurolineMemoryOS.Colors.border,
+                    lineWidth: freeIsSelected ? 1.5 : 1
+                )
         )
         .clipShape(RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.lg, style: .continuous))
-        .padding(.top, NeurolineMemoryOS.Spacing.md)
-        .opacity(appeared ? 1 : 0)
-        .offset(y: appeared ? 0 : 14)
-        .animation(
-            reduceMotion ? .none : .spring(response: 0.66, dampingFraction: 0.84).delay(0.18),
-            value: appeared
-        )
+        .animation(reduceMotion ? .none : .spring(response: 0.35, dampingFraction: 0.75), value: freeIsSelected)
+        .contentShape(RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.lg, style: .continuous))
+        .onTapGesture {
+            if !reduceMotion { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+            withAnimation(reduceMotion ? .none : .spring(response: 0.35, dampingFraction: 0.75)) {
+                onboardingSelection = .free
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Free Starter plan, $0 per month.")
+        .accessibilityAddTraits(freeIsSelected ? [.isSelected] : [])
+        .accessibilityHint("Tap to select Free Starter")
     }
 
-    // ─────────────────────────────────────────────────────────────
-    // MARK: Trust Section
-    // ─────────────────────────────────────────────────────────────
+    // MARK: - Trust Section
 
     private var trustSection: some View {
         HStack(spacing: 12) {
             Image(systemName: "lock.shield.fill")
                 .font(.neurolineRounded(20, weight: .medium))
                 .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet)
-
             VStack(alignment: .leading, spacing: 2) {
                 Text("Private by design")
                     .font(NeurolineMemoryOS.Typography.cardTitle())
@@ -528,6 +651,7 @@ struct NeurolineProView: View {
                     .font(.neurolineRounded(11.5, weight: .regular))
                     .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
                     .lineSpacing(2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(NeurolineMemoryOS.Spacing.lg)
@@ -540,20 +664,13 @@ struct NeurolineProView: View {
         .clipShape(RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.md, style: .continuous))
         .padding(.top, NeurolineMemoryOS.Spacing.xl)
         .opacity(appeared ? 1 : 0)
-        .animation(
-            reduceMotion ? .none : .easeInOut(duration: 0.4).delay(0.28),
-            value: appeared
-        )
+        .animation(reduceMotion ? .none : .easeInOut(duration: 0.4).delay(0.28), value: appeared)
     }
 
-    // ─────────────────────────────────────────────────────────────
-    // MARK: Bottom CTA (sticky via safeAreaInset)
-    // ─────────────────────────────────────────────────────────────
+    // MARK: - Bottom CTA
 
     private var bottomCTASection: some View {
         VStack(spacing: NeurolineMemoryOS.Spacing.md) {
-
-            // Error banner
             if let error = vm.errorMessage {
                 Text(error)
                     .font(NeurolineMemoryOS.Typography.caption())
@@ -563,12 +680,9 @@ struct NeurolineProView: View {
                     .animation(.easeOut(duration: 0.22), value: vm.errorMessage)
             }
 
-            // Primary purchase button
+            // Primary CTA
             Button {
-                if !reduceMotion {
-                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                }
-                vm.purchase()
+                handleCTATap()
             } label: {
                 ZStack {
                     if vm.isPurchasing {
@@ -577,30 +691,20 @@ struct NeurolineProView: View {
                             .tint(.white)
                             .scaleEffect(0.85)
                     } else {
-                        Text(vm.primaryCTATitle)
+                        Text(ctaTitle)
                             .font(NeurolineMemoryOS.Typography.sectionTitle())
                             .foregroundStyle(.white)
                     }
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 16)
-                .background(
-                    LinearGradient(
-                        colors: [
-                            NeurolineMemoryOS.Colors.neuralViolet,
-                            NeurolineMemoryOS.Colors.memoryBlue
-                        ],
-                        startPoint: .leading,
-                        endPoint: .trailing
-                    )
-                )
+                .background(ctaBackground)
                 .overlay(
                     RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.xl, style: .continuous)
                         .strokeBorder(
                             LinearGradient(
                                 colors: [.white.opacity(0.32), .white.opacity(0.10)],
-                                startPoint: .top,
-                                endPoint: .bottom
+                                startPoint: .top, endPoint: .bottom
                             ),
                             lineWidth: 1.5
                         )
@@ -614,42 +718,14 @@ struct NeurolineProView: View {
             }
             .disabled(vm.isBusy)
             .buttonStyle(MemoryButtonStyle())
-            .accessibilityLabel(vm.primaryCTATitle)
-            .accessibilityHint(
-                vm.selectedBilling == .monthly
-                    ? "Starts monthly subscription at \(vm.monthlyPrice) per month"
-                    : "Starts yearly subscription at \(vm.yearlyPrice) per year"
-            )
+            .accessibilityLabel(ctaTitle)
+            .accessibilityHint(ctaAccessibilityHint)
+            .animation(reduceMotion ? .none : .easeInOut(duration: 0.18), value: onboardingSelection)
 
-            // Secondary row: Restore · Continue Free
-            HStack(spacing: 20) {
-                Button {
-                    vm.restore()
-                } label: {
-                    Text(vm.isRestoring ? "Restoring…" : "Restore Purchases")
-                        .font(NeurolineMemoryOS.Typography.caption())
-                        .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
-                }
-                .disabled(vm.isBusy)
-                .buttonStyle(.plain)
-                .accessibilityLabel("Restore previous purchases")
+            // Secondary row
+            secondaryRow
 
-                Text("·")
-                    .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary.opacity(0.5))
-
-                Button {
-                    (onContinueFree ?? { dismiss() })()
-                } label: {
-                    Text("Continue Free")
-                        .font(NeurolineMemoryOS.Typography.caption())
-                        .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Continue with the free plan")
-            }
-
-            // Legal footer
-            Text("Subscriptions renew automatically unless cancelled at least 24 hours before the end of the current period. Manage or cancel anytime in App Store settings.")
+            Text("Subscriptions renew automatically unless cancelled. Manage or cancel anytime in App Store settings.")
                 .font(.neurolineRounded(9.5, weight: .regular))
                 .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary.opacity(0.6))
                 .multilineTextAlignment(.center)
@@ -670,18 +746,128 @@ struct NeurolineProView: View {
         )
         .ignoresSafeArea(edges: .bottom)
     }
+
+    @ViewBuilder
+    private var secondaryRow: some View {
+        HStack(spacing: 20) {
+            Button {
+                vm.restore()
+            } label: {
+                Text(vm.isRestoring ? "Restoring…" : "Restore Purchases")
+                    .font(NeurolineMemoryOS.Typography.caption())
+                    .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
+            }
+            .disabled(vm.isBusy)
+            .buttonStyle(.plain)
+            .accessibilityLabel("Restore previous purchases")
+
+            // Show "Continue Free" only in onboardingChoice when Pro is selected
+            if mode == .onboardingChoice && onboardingSelection == .pro {
+                Text("·")
+                    .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary.opacity(0.5))
+
+                Button {
+                    (onContinueFree ?? { dismiss() })()
+                } label: {
+                    Text("Continue Free")
+                        .font(NeurolineMemoryOS.Typography.caption())
+                        .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Continue with the free plan")
+            }
+        }
+        .animation(reduceMotion ? .none : .easeInOut(duration: 0.18), value: onboardingSelection)
+    }
+
+    // MARK: - CTA Helpers
+
+    private var ctaTitle: String {
+        if vm.isPurchasing { return "Setting up…" }
+        switch mode {
+        case .onboardingChoice:
+            return onboardingSelection == .free ? "Continue Free" : "Start Pro"
+        case .inAppUpgrade:
+            return vm.selectedBilling == .monthly ? "Upgrade Monthly" : "Upgrade Yearly"
+        }
+    }
+
+    private var ctaBackground: some View {
+        Group {
+            if mode == .onboardingChoice && onboardingSelection == .free {
+                // Muted gradient for Continue Free CTA
+                LinearGradient(
+                    colors: [
+                        NeurolineMemoryOS.Colors.neuralViolet.opacity(0.55),
+                        NeurolineMemoryOS.Colors.memoryBlue.opacity(0.45)
+                    ],
+                    startPoint: .leading, endPoint: .trailing
+                )
+            } else {
+                LinearGradient(
+                    colors: [NeurolineMemoryOS.Colors.neuralViolet, NeurolineMemoryOS.Colors.memoryBlue],
+                    startPoint: .leading, endPoint: .trailing
+                )
+            }
+        }
+    }
+
+    private var ctaAccessibilityHint: String {
+        switch mode {
+        case .onboardingChoice:
+            if onboardingSelection == .free { return "Starts with the Free Starter plan" }
+            return vm.selectedBilling == .monthly
+                ? "Starts monthly Pro subscription at \(vm.monthlyPrice) per month"
+                : "Starts yearly Pro subscription at \(vm.yearlyPrice) per year"
+        case .inAppUpgrade:
+            return vm.selectedBilling == .monthly
+                ? "Upgrades to monthly Pro at \(vm.monthlyPrice) per month"
+                : "Upgrades to yearly Pro at \(vm.yearlyPrice) per year"
+        }
+    }
+
+    private func handleCTATap() {
+        if !reduceMotion { UIImpactFeedbackGenerator(style: .medium).impactOccurred() }
+        switch mode {
+        case .onboardingChoice:
+            if onboardingSelection == .free {
+                (onContinueFree ?? { dismiss() })()
+            } else {
+                vm.purchase()
+            }
+        case .inAppUpgrade:
+            vm.purchase()
+        }
+    }
 }
 
 // MARK: - Preview
 
 #if DEBUG
-#Preview("Pro — Light") {
-    NeurolineProView()
-        .preferredColorScheme(.light)
+#Preview("Onboarding Choice — Light") {
+    NeurolineProView(
+        onContinueFree: {},
+        onDismiss: {},
+        mode: .onboardingChoice
+    )
+    .preferredColorScheme(.light)
 }
 
-#Preview("Pro — Dark") {
-    NeurolineProView()
-        .preferredColorScheme(.dark)
+#Preview("In-App Upgrade — Recall Limit") {
+    NeurolineProView(
+        onDismiss: {},
+        mode: .inAppUpgrade,
+        upgradeSource: .recallLimit
+    )
+    .preferredColorScheme(.light)
+}
+
+#Preview("In-App Upgrade — Dark") {
+    NeurolineProView(
+        onDismiss: {},
+        mode: .inAppUpgrade,
+        upgradeSource: .general
+    )
+    .preferredColorScheme(.dark)
 }
 #endif

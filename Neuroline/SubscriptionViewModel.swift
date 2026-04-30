@@ -26,17 +26,13 @@ final class SubscriptionViewModel: ObservableObject {
 
     // MARK: - Price Strings
     // Override these from your StoreKit / RevenueCat product.displayPrice in production.
-    // Keep them as settable vars so the parent can inject localised prices without
-    // subclassing or wrapping the VM.
 
-    var monthlyPrice: String = "$6"
-    var yearlyPrice:  String = "$49"
-    var yearlySavingsLabel: String? = "Save 32%"
-    var yearlyPerMonthNote: String? = "≈ $4.08 / month"
+    var monthlyPrice: String = "$5.99"
+    var yearlyPrice:  String = "$49.99"
+    var yearlySavingsLabel: String? = "Best value"
+    var yearlyPerMonthNote: String? = "≈ $4.17 / month"
 
     // MARK: - Purchase Actions (plug in StoreKit / RevenueCat)
-    // These are declared as optional async throwing closures so the purchase manager
-    // can own the logic while the VM owns the loading/error state.
 
     var onPurchaseMonthly: (() async throws -> Void)? = nil
     var onPurchaseYearly:  (() async throws -> Void)? = nil
@@ -51,10 +47,6 @@ final class SubscriptionViewModel: ObservableObject {
     }
 
     var isBusy: Bool { isPurchasing || isRestoring }
-
-    var primaryCTATitle: String {
-        isPurchasing ? "Setting up…" : "Start your private memory"
-    }
 
     // MARK: - Actions
 
@@ -96,42 +88,47 @@ final class SubscriptionViewModel: ObservableObject {
 // MARK: - Pro Features
 
 enum ProFeature: CaseIterable {
-    case unlimited, voice, recall, aiAnswers, linked, reflections, importNotes, onDevice
+    case unlimited, voice, recall, aiAnswers, linked, reflections, memoryWindows, importNotes, onDevice, exportDelete
 
     var icon: String {
         switch self {
-        case .unlimited:   return "infinity"
-        case .voice:       return "mic.fill"
-        case .recall:      return "magnifyingglass"
-        case .aiAnswers:   return "sparkles"
-        case .linked:      return "link"
-        case .reflections: return "chart.line.uptrend.xyaxis"
-        case .importNotes: return "square.and.arrow.down"
-        case .onDevice:    return "cpu"
+        case .unlimited:     return "infinity"
+        case .voice:         return "mic.fill"
+        case .recall:        return "magnifyingglass"
+        case .aiAnswers:     return "sparkles"
+        case .linked:        return "link"
+        case .reflections:   return "chart.line.uptrend.xyaxis"
+        case .memoryWindows: return "calendar"
+        case .importNotes:   return "square.and.arrow.down"
+        case .onDevice:      return "cpu"
+        case .exportDelete:  return "square.and.arrow.up"
         }
     }
 
     var title: String {
         switch self {
-        case .unlimited:   return "Unlimited thoughts"
-        case .voice:       return "Unlimited voice capture"
-        case .recall:      return "Ask your memory anything"
-        case .aiAnswers:   return "Private AI answers"
-        case .linked:      return "Linked memories across time"
-        case .reflections: return "Reflection patterns"
-        case .importNotes: return "Import old notes"
-        case .onDevice:    return "On-device intelligence"
+        case .unlimited:     return "Unlimited thoughts"
+        case .voice:         return "Unlimited voice capture"
+        case .recall:        return "Unlimited memory recall"
+        case .aiAnswers:     return "Private AI answers"
+        case .linked:        return "Linked memories across time"
+        case .reflections:   return "Deeper reflection patterns"
+        case .memoryWindows: return "Longer memory windows"
+        case .importNotes:   return "Import old notes"
+        case .onDevice:      return "Private on-device intelligence"
+        case .exportDelete:  return "Export or delete anytime"
         }
     }
 
     var detail: String? {
         switch self {
-        case .recall:      return "Finds memories by meaning"
-        case .aiAnswers:   return "Grounded in your own thoughts"
-        case .linked:      return "See what keeps connecting"
-        case .reflections: return "Notice what keeps coming back"
-        case .importNotes: return "From Notes, Markdown, text files"
-        case .onDevice:    return "No cloud required"
+        case .recall:        return "Finds memories by meaning"
+        case .aiAnswers:     return "Grounded in your own thoughts"
+        case .linked:        return "See what keeps connecting"
+        case .reflections:   return "Notice what keeps coming back"
+        case .importNotes:   return "From Notes, Markdown, text files"
+        case .onDevice:      return "No cloud required"
+        case .exportDelete:  return "Free and Pro"
         default: return nil
         }
     }
@@ -140,10 +137,10 @@ enum ProFeature: CaseIterable {
 // MARK: - Free Features
 
 enum FreeFeature: String, CaseIterable {
-    case capture   = "Up to 50 thoughts"
-    case voice     = "Short voice notes"
-    case timeline  = "Private timeline"
-    case recall    = "Try private AI recall"
-    case export    = "Export anytime"
-    case delete    = "Delete anytime"
+    case capture    = "Capture up to 20 thoughts"
+    case voice      = "Voice capture"
+    case timeline   = "Private timeline"
+    case recall     = "1 recall per day"
+    case reflection = "1 reflection per week"
+    case exportDel  = "Export or delete anytime"
 }

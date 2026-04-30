@@ -82,8 +82,9 @@ struct PrivacySettingsView: View {
         }
         .sheet(isPresented: $showProSheet) {
             NeurolineProView(
-                onContinueFree: { showProSheet = false },
-                onDismiss: { showProSheet = false }
+                onDismiss: { showProSheet = false },
+                mode: .inAppUpgrade,
+                upgradeSource: .general
             )
         }
         .task {

@@ -1,18 +1,35 @@
 import SwiftUI
 
 // MARK: - App Launch Root View
-// Coordinates: Splash → Onboarding (every launch) → Main App
+// Coordinates: Splash → Onboarding → Plan Selection (first launch only) → Main App
 
 struct AppLaunchRootView: View {
     @State private var splashDone = false
     @State private var onboardingDone = false
+    @State private var planSelectionDone = false
+
+    // Persisted: plan selection is shown exactly once — after the user's first onboarding.
+    @AppStorage("neuroline.hasCompletedPlanChoice") private var hasCompletedPlanChoice = false
 
     var body: some View {
         ZStack {
-            if splashDone && onboardingDone {
+            // Main app — shown after full flow completes
+            if splashDone && onboardingDone && (planSelectionDone || hasCompletedPlanChoice) {
                 NeurolineMobileAppView()
                     .transition(.opacity)
                     .zIndex(0)
+
+            // Plan selection — shown once, the first time onboarding finishes
+            } else if splashDone && onboardingDone {
+                NeurolineProView(
+                    onContinueFree: { completePlanSelection() },
+                    onDismiss: { completePlanSelection() },
+                    mode: .onboardingChoice
+                )
+                .transition(.opacity)
+                .zIndex(1)
+
+            // Onboarding — shown on every launch
             } else if splashDone {
                 OnboardingView {
                     withAnimation(.easeInOut(duration: 0.3)) {
@@ -20,7 +37,9 @@ struct AppLaunchRootView: View {
                     }
                 }
                 .transition(.opacity)
-                .zIndex(1)
+                .zIndex(2)
+
+            // Splash
             } else {
                 LaunchLandingView {
                     withAnimation(.easeInOut(duration: 0.35)) {
@@ -28,11 +47,19 @@ struct AppLaunchRootView: View {
                     }
                 }
                 .transition(.opacity)
-                .zIndex(2)
+                .zIndex(3)
             }
         }
         .animation(.easeInOut(duration: 0.3), value: splashDone)
         .animation(.easeInOut(duration: 0.3), value: onboardingDone)
+        .animation(.easeInOut(duration: 0.3), value: planSelectionDone)
+    }
+
+    private func completePlanSelection() {
+        hasCompletedPlanChoice = true
+        withAnimation(.easeInOut(duration: 0.35)) {
+            planSelectionDone = true
+        }
     }
 }
 
