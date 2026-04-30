@@ -112,7 +112,7 @@ struct VoiceCaptureView: View {
                 } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "text.cursor")
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(.neurolineRounded(12, weight: .semibold))
                         Text("Type instead")
                             .font(.neurolineRounded(12, weight: .medium))
                     }

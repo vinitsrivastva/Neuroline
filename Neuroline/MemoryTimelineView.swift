@@ -161,7 +161,7 @@ struct MemoryTimelineView: View {
     private var searchBar: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 14, weight: .semibold))
+                .font(.neurolineRounded(14, weight: .semibold))
                 .foregroundStyle(NeurolineTheme.Colors.textMuted)
 
             TextField("Search your thoughts…", text: $viewModel.searchQuery)
@@ -177,7 +177,7 @@ struct MemoryTimelineView: View {
                     }
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.neurolineRounded(15, weight: .semibold))
                         .foregroundStyle(NeurolineTheme.Colors.textMuted.opacity(0.8))
                 }
                 .buttonStyle(.plain)

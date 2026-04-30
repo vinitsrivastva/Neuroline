@@ -1,17 +1,19 @@
 import SwiftUI
 
 struct AppLaunchRootView: View {
-    @AppStorage(OnboardingStateStore.key) private var hasCompletedOnboarding = false
     @State private var isShowingMainApp = false
+    @State private var hasFinishedOnboardingThisLaunch = false
 
     var body: some View {
         ZStack {
-            if isShowingMainApp && hasCompletedOnboarding {
+            if isShowingMainApp && hasFinishedOnboardingThisLaunch {
                 NeurolineMobileAppView()
                     .transition(.opacity)
             } else if isShowingMainApp {
                 OnboardingView {
-                    withAnimation(.easeInOut(duration: 0.25)) {}
+                    withAnimation(.easeInOut(duration: 0.25)) {
+                        hasFinishedOnboardingThisLaunch = true
+                    }
                 }
                 .transition(.opacity)
             } else {
@@ -55,7 +57,7 @@ private struct LaunchLandingView: View {
                         .frame(width: 140, height: 140)
                         .blur(radius: 30)
                     Image(systemName: "brain.head.profile")
-                        .font(.system(size: 104, weight: .medium))
+                        .font(.neurolineRounded(104, weight: .medium))
                         .foregroundStyle(
                             LinearGradient(
                                 colors: [
@@ -149,7 +151,7 @@ private struct LaunchLandingView: View {
     private func launchFeature(icon: String, title: String, subtitle: String) -> some View {
         VStack(spacing: 4) {
             Image(systemName: icon)
-                .font(.system(size: 20, weight: .semibold))
+                .font(.neurolineRounded(20, weight: .semibold))
                 .foregroundStyle(Color(red: 0.62, green: 0.50, blue: 1.0))
             Text(title)
                 .font(.neurolineRounded(13, weight: .semibold))

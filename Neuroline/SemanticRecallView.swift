@@ -14,7 +14,7 @@ struct SemanticRecallView: View {
                 SoftCard(tone: .white) {
                     HStack(spacing: 8) {
                         Image(systemName: "magnifyingglass")
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(.neurolineRounded(12, weight: .semibold))
                             .foregroundStyle(NeurolineTheme.Colors.textMuted)
                         TextField("Ask your memory anything…", text: $viewModel.query)
                             .font(.neurolineRounded(12, weight: .medium))
@@ -26,7 +26,7 @@ struct SemanticRecallView: View {
                             Task { await viewModel.ask() }
                         } label: {
                             Image(systemName: "arrow.right.circle.fill")
-                                .font(.system(size: 16, weight: .semibold))
+                                .font(.neurolineRounded(16, weight: .semibold))
                                 .foregroundStyle(viewModel.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? NeurolineTheme.Colors.textMuted : NeurolineTheme.Colors.primary.opacity(0.85))
                         }
                         .buttonStyle(.plain)

@@ -157,7 +157,7 @@ struct VoiceCaptureVisual: View {
                         .frame(width: 120, height: 120)
                     
                     Image(systemName: "mic.fill")
-                        .font(.system(size: 42, weight: .medium))
+                        .font(.neurolineRounded(42, weight: .medium))
                         .foregroundStyle(.white)
                 }
                 .shadow(
@@ -187,7 +187,7 @@ struct VoiceCaptureVisual: View {
                     
                     HStack(spacing: 6) {
                         Image(systemName: "lock.shield.fill")
-                            .font(.system(size: 10, weight: .semibold))
+                            .font(.neurolineRounded(10, weight: .semibold))
                         Text("Processed privately on this device")
                             .font(NeurolineMemoryOS.Typography.caption())
                     }
@@ -256,7 +256,7 @@ struct RecallPreviewVisual: View {
             if showQuery {
                 HStack(spacing: 12) {
                     Image(systemName: "magnifyingglass")
-                        .font(.system(size: 16, weight: .medium))
+                        .font(.neurolineRounded(16, weight: .medium))
                         .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet)
                     
                     Text("When did I feel clear?")
@@ -283,7 +283,7 @@ struct RecallPreviewVisual: View {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 6) {
                         Image(systemName: "sparkles")
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(.neurolineRounded(12, weight: .semibold))
                         Text("ANSWER")
                             .font(NeurolineMemoryOS.Typography.micro())
                     }
@@ -468,7 +468,7 @@ struct ReflectionPreviewVisual: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 Image(systemName: "arrow.triangle.2.circlepath.circle.fill")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.neurolineRounded(11, weight: .semibold))
                 Text("RECURRING PATTERN")
                     .font(NeurolineMemoryOS.Typography.micro())
             }
@@ -479,7 +479,7 @@ struct ReflectionPreviewVisual: View {
                 .foregroundStyle(NeurolineMemoryOS.Colors.textPrimary)
             
             Text(subtitle)
-                .font(Font.system(size: 12, weight: .regular))
+                .font(.neurolineRounded(12, weight: .regular))
                 .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
                 .lineSpacing(2)
         }
@@ -573,7 +573,7 @@ struct PrivacyVisual: View {
                             .frame(width: 56, height: 56)
                         
                         Image(systemName: "lock.shield.fill")
-                            .font(.system(size: 24, weight: .semibold))
+                            .font(.neurolineRounded(24, weight: .semibold))
                             .foregroundStyle(.white)
                     }
                     .shadow(
@@ -637,7 +637,7 @@ struct PrivacyVisual: View {
     private func trustChip(icon: String, text: String) -> some View {
         HStack(spacing: 10) {
             Image(systemName: icon)
-                .font(.system(size: 14, weight: .medium))
+                .font(.neurolineRounded(14, weight: .medium))
                 .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet)
             
             Text(text)

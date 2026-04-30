@@ -7,7 +7,7 @@ struct OnDeviceMemoryBadge: View {
     var body: some View {
         HStack(spacing: 5) {
             Image(systemName: "lock.shield.fill")
-                .font(.system(size: 9, weight: .semibold))
+                .font(.neurolineRounded(9, weight: .semibold))
             
             Text("On-device")
                 .font(NeurolineMemoryOS.Typography.micro())

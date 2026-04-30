@@ -50,7 +50,7 @@ private struct AppearanceModeButton: View {
             HStack(spacing: NeurolineMemoryOS.Spacing.md) {
                 // Icon
                 Image(systemName: mode.icon)
-                    .font(.system(size: 18, weight: .semibold))
+                    .font(.neurolineRounded(18, weight: .semibold))
                     .foregroundStyle(isSelected ? NeurolineMemoryOS.Colors.neuralViolet : NeurolineMemoryOS.Colors.textSecondary)
                     .frame(width: 28)
                 
@@ -64,7 +64,7 @@ private struct AppearanceModeButton: View {
                 // Selection indicator
                 if isSelected {
                     Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 20, weight: .semibold))
+                        .font(.neurolineRounded(20, weight: .semibold))
                         .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet)
                         .transition(.scale.combined(with: .opacity))
                 }

@@ -69,7 +69,7 @@ struct OnboardingPageIndicator: View {
                     }
                     
                     Image(systemName: page.icon)
-                        .font(.system(size: isActive ? 13 : 11, weight: isActive ? .semibold : .medium))
+                        .font(.neurolineRounded(isActive ? 13 : 11, weight: isActive ? .semibold : .medium))
                         .foregroundStyle(
                             isActive
                                 ? NeurolineMemoryOS.Colors.neuralViolet
@@ -80,7 +80,7 @@ struct OnboardingPageIndicator: View {
                 
                 // Label
                 Text(page.label)
-                    .font(.system(size: isActive ? 9 : 8, weight: isActive ? .semibold : .medium))
+                    .font(.neurolineRounded(isActive ? 9 : 8, weight: isActive ? .semibold : .medium))
                     .foregroundStyle(
                         isActive
                             ? NeurolineMemoryOS.Colors.textPrimary

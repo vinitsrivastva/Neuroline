@@ -149,7 +149,7 @@ struct VoiceCaptureView_Redesigned: View {
                 if let saveStatus = viewModel.saveStatusMessage {
                     HStack(spacing: 6) {
                         Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(.neurolineRounded(12, weight: .semibold))
                             .foregroundStyle(Color.green)
                         Text(saveStatus)
                             .font(.neurolineRounded(12, weight: .medium))
@@ -163,7 +163,7 @@ struct VoiceCaptureView_Redesigned: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 8) {
                     Image(systemName: "exclamationmark.triangle.fill")
-                        .font(.system(size: 14, weight: .medium))
+                        .font(.neurolineRounded(14, weight: .medium))
                         .foregroundStyle(Color.orange)
                     Text(message)
                         .font(.neurolineRounded(14, weight: .medium))
@@ -177,7 +177,7 @@ struct VoiceCaptureView_Redesigned: View {
                     } label: {
                         HStack(spacing: 6) {
                             Image(systemName: "gear")
-                                .font(.system(size: 11, weight: .semibold))
+                                .font(.neurolineRounded(11, weight: .semibold))
                             Text("Open Settings")
                                 .font(.neurolineRounded(12, weight: .semibold))
                         }
@@ -268,7 +268,7 @@ struct VoiceCaptureView_Redesigned: View {
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: "text.cursor")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.neurolineRounded(11, weight: .semibold))
                 Text("Type instead")
                     .font(.neurolineRounded(12, weight: .medium))
             }
@@ -391,7 +391,7 @@ struct PremiumActionButton: View {
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: icon)
-                .font(.system(size: 16, weight: .semibold))
+                .font(.neurolineRounded(16, weight: .semibold))
             Text(title)
                 .font(.neurolineRounded(15, weight: .semibold))
         }
@@ -461,7 +461,7 @@ struct SecondaryActionButton: View {
         Button(action: action) {
             HStack(spacing: 7) {
                 Image(systemName: icon)
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.neurolineRounded(12, weight: .semibold))
                 Text(title)
                     .font(.neurolineRounded(13, weight: .semibold))
             }

@@ -223,7 +223,7 @@ struct LinkedMemoryIndicator: View {
     var body: some View {
         HStack(spacing: 4) {
             Image(systemName: "link")
-                .font(.system(size: 9, weight: .semibold))
+                .font(.neurolineRounded(9, weight: .semibold))
             Text(countText)
                 .font(NeurolineMemoryOS.Typography.micro())
         }
@@ -248,7 +248,7 @@ struct MemorySearchField: View {
     var body: some View {
         HStack(spacing: NeurolineMemoryOS.Spacing.sm) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 14, weight: .semibold))
+                .font(.neurolineRounded(14, weight: .semibold))
                 .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
             
             TextField("Search your memories", text: $searchText)
@@ -260,7 +260,7 @@ struct MemorySearchField: View {
             if !searchText.isEmpty {
                 Button(action: onClear) {
                     Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.neurolineRounded(15, weight: .semibold))
                         .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary.opacity(0.7))
                 }
                 .buttonStyle(.plain)
@@ -355,7 +355,7 @@ struct MemoryStreamEmptyState: View {
                     Button(action: onImport) {
                         HStack(spacing: 6) {
                             Image(systemName: "square.and.arrow.down")
-                                .font(.system(size: 12, weight: .semibold))
+                                .font(.neurolineRounded(12, weight: .semibold))
                             Text("Import old notes")
                                 .font(NeurolineMemoryOS.Typography.caption())
                         }

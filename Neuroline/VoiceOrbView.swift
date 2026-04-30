@@ -83,24 +83,24 @@ struct VoiceOrbView: View {
             switch state {
             case .idle, .preparing:
                 Image(systemName: "waveform")
-                    .font(.system(size: 42, weight: .medium))
+                    .font(.neurolineRounded(42, weight: .medium))
                     .foregroundStyle(.white.opacity(0.9))
             case .listening:
                 Image(systemName: "waveform")
-                    .font(.system(size: 42, weight: .semibold))
+                    .font(.neurolineRounded(42, weight: .semibold))
                     .foregroundStyle(.white)
                     .symbolEffect(.variableColor.iterative.reversing, isActive: true)
             case .processing:
                 Image(systemName: "sparkles")
-                    .font(.system(size: 40, weight: .medium))
+                    .font(.neurolineRounded(40, weight: .medium))
                     .foregroundStyle(.white.opacity(0.95))
             case .success:
                 Image(systemName: "checkmark")
-                    .font(.system(size: 44, weight: .bold))
+                    .font(.neurolineRounded(44, weight: .bold))
                     .foregroundStyle(.white)
             case .error:
                 Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.system(size: 36, weight: .medium))
+                    .font(.neurolineRounded(36, weight: .medium))
                     .foregroundStyle(.white.opacity(0.9))
             }
         }

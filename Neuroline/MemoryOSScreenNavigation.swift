@@ -89,7 +89,7 @@ struct MemoryOSScreenNavigation: View {
                     }
                     
                     Image(systemName: screen.icon)
-                        .font(.system(size: isActive ? 18 : 16, weight: isActive ? .semibold : .medium))
+                        .font(.neurolineRounded(isActive ? 18 : 16, weight: isActive ? .semibold : .medium))
                         .foregroundStyle(
                             isActive
                                 ? NeurolineMemoryOS.Colors.neuralViolet
@@ -103,7 +103,7 @@ struct MemoryOSScreenNavigation: View {
                     .font(
                         isActive
                             ? NeurolineMemoryOS.Typography.micro()
-                            : Font.system(size: 9, weight: .medium)
+                            : .neurolineRounded(9, weight: .medium)
                     )
                     .foregroundStyle(
                         isActive

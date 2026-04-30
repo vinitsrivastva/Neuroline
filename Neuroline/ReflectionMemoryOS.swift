@@ -88,7 +88,7 @@ struct ReflectionMemoryOS: View {
             // Settings button (top-right)
             Button(action: onOpenSettings) {
                 Image(systemName: "gearshape.fill")
-                    .font(.system(size: 18, weight: .medium))
+                    .font(.neurolineRounded(18, weight: .medium))
                     .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
                     .frame(width: 44, height: 44)
                     .background(
@@ -134,7 +134,7 @@ struct ReflectionMemoryOS: View {
                             .scaleEffect(0.8)
                     } else {
                         Image(systemName: "arrow.clockwise")
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(.neurolineRounded(12, weight: .semibold))
                     }
                     
                     Text("Refresh")
@@ -179,7 +179,7 @@ struct ReflectionMemoryOS: View {
     private func errorStateSection(message: String) -> some View {
         HStack(spacing: NeurolineMemoryOS.Spacing.md) {
             Image(systemName: "exclamationmark.triangle")
-                .font(.system(size: 18, weight: .medium))
+                .font(.neurolineRounded(18, weight: .medium))
                 .foregroundStyle(Color.orange)
             
             Text(message)
@@ -228,7 +228,7 @@ struct ReflectionMemoryOS: View {
                     .frame(width: 50, height: 50)
                 
                 Image(systemName: "sparkles")
-                    .font(.system(size: 22, weight: .medium))
+                    .font(.neurolineRounded(22, weight: .medium))
                     .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet)
             }
             .frame(height: 70)
@@ -329,7 +329,7 @@ struct ReflectionInsightCard: View {
             // Type label with icon
             HStack(spacing: NeurolineMemoryOS.Spacing.sm) {
                 Image(systemName: iconForType(insight.insightType))
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.neurolineRounded(12, weight: .semibold))
                     .foregroundStyle(labelColor)
                 
                 Text(labelForType(insight.insightType))
@@ -355,7 +355,7 @@ struct ReflectionInsightCard: View {
             if insight.evidenceThoughtIds.count > 0 {
                 HStack(spacing: 6) {
                     Image(systemName: "link.circle.fill")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.neurolineRounded(11, weight: .semibold))
                         .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
                     
                     Text("Based on \(insight.evidenceThoughtIds.count) thought\(insight.evidenceThoughtIds.count == 1 ? "" : "s")")

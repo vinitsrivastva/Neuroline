@@ -139,7 +139,7 @@ struct SemanticRecallMemoryOS: View {
         HStack(spacing: NeurolineMemoryOS.Spacing.md) {
             // Search icon
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 16, weight: .medium))
+                .font(.neurolineRounded(16, weight: .medium))
                 .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
             
             // Text field
@@ -176,7 +176,7 @@ struct SemanticRecallMemoryOS: View {
                         .frame(width: 36, height: 36)
                     
                     Image(systemName: "arrow.right")
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.neurolineRounded(14, weight: .semibold))
                         .foregroundStyle(canSubmitQuery ? .white : NeurolineMemoryOS.Colors.textTertiary)
                 }
             }
@@ -239,7 +239,7 @@ struct SemanticRecallMemoryOS: View {
                     .frame(width: 50, height: 50)
                 
                 Image(systemName: "brain.head.profile")
-                    .font(.system(size: 22, weight: .medium))
+                    .font(.neurolineRounded(22, weight: .medium))
                     .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet)
             }
             .frame(height: 70)
@@ -314,7 +314,7 @@ struct SemanticRecallMemoryOS: View {
     private var readyToAskHint: some View {
         HStack(spacing: NeurolineMemoryOS.Spacing.md) {
             Image(systemName: "arrow.right.circle")
-                .font(.system(size: 18, weight: .medium))
+                .font(.neurolineRounded(18, weight: .medium))
                 .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet)
             
             VStack(alignment: .leading, spacing: 4) {
@@ -373,7 +373,7 @@ struct SemanticRecallMemoryOS: View {
             // Answer icon
             HStack(spacing: NeurolineMemoryOS.Spacing.sm) {
                 Image(systemName: "sparkles")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.neurolineRounded(14, weight: .semibold))
                     .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet)
                 
                 Text("Memory Answer")
@@ -392,7 +392,7 @@ struct SemanticRecallMemoryOS: View {
             // On-device indicator
             HStack(spacing: 6) {
                 Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.neurolineRounded(12, weight: .semibold))
                     .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet)
                 
                 Text("Answered on device")
@@ -444,7 +444,7 @@ struct SemanticRecallMemoryOS: View {
     private func errorSection(message: String) -> some View {
         HStack(spacing: NeurolineMemoryOS.Spacing.md) {
             Image(systemName: "exclamationmark.triangle")
-                .font(.system(size: 18, weight: .medium))
+                .font(.neurolineRounded(18, weight: .medium))
                 .foregroundStyle(Color.orange)
             
             Text(message)
@@ -471,7 +471,7 @@ struct SemanticRecallMemoryOS: View {
             // Section header
             HStack(spacing: NeurolineMemoryOS.Spacing.sm) {
                 Image(systemName: quality == .strong ? "link" : "sparkle")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.neurolineRounded(12, weight: .semibold))
                     .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
                 
                 Text(title)
@@ -517,7 +517,7 @@ struct SemanticRecallMemoryOS: View {
         VStack(alignment: .leading, spacing: NeurolineMemoryOS.Spacing.md) {
             HStack(spacing: NeurolineMemoryOS.Spacing.sm) {
                 Image(systemName: "sparkles")
-                    .font(.system(size: 16, weight: .medium))
+                    .font(.neurolineRounded(16, weight: .medium))
                     .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
                 
                 Text("Not enough related memories yet")
@@ -553,7 +553,7 @@ struct SemanticRecallMemoryOS: View {
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: "arrow.counterclockwise")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.neurolineRounded(11, weight: .semibold))
                 
                 Text("Clear")
                     .font(NeurolineMemoryOS.Typography.caption())

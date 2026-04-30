@@ -6,7 +6,7 @@ struct OnDeviceBadge: View {
     var body: some View {
         HStack(spacing: 5) {
             Image(systemName: "lock.shield.fill")
-                .font(.system(size: 10, weight: .semibold))
+                .font(.neurolineRounded(10, weight: .semibold))
             Text(label)
                 .font(.neurolineRounded(10, weight: .medium))
         }

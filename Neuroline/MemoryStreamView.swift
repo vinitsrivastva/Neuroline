@@ -85,7 +85,7 @@ struct MemoryStreamView: View {
                 // Import button
                 Button(action: { showImportSheet = true }) {
                     Image(systemName: "square.and.arrow.down")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.neurolineRounded(15, weight: .semibold))
                         .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet)
                         .frame(width: 40, height: 40)
                         .background(NeurolineMemoryOS.Colors.neuralViolet.opacity(0.1))
@@ -158,7 +158,7 @@ struct MemoryStreamView: View {
     private var noResultsView: some View {
         VStack(spacing: NeurolineMemoryOS.Spacing.md) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 36, weight: .light))
+                .font(.neurolineRounded(36, weight: .regular))
                 .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
             
             Text("No memories found")
@@ -179,7 +179,7 @@ struct MemoryStreamView: View {
         VStack(spacing: NeurolineMemoryOS.Spacing.lg) {
             VStack(spacing: NeurolineMemoryOS.Spacing.md) {
                 Image(systemName: "exclamationmark.triangle")
-                    .font(.system(size: 32, weight: .regular))
+                    .font(.neurolineRounded(32, weight: .regular))
                     .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
                 
                 Text("I couldn't load your timeline right now")

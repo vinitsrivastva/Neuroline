@@ -230,7 +230,7 @@ struct VoiceCaptureMemoryOS: View {
                 if let saveStatus = viewModel.saveStatusMessage {
                     HStack(spacing: 6) {
                         Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.neurolineRounded(13, weight: .semibold))
                             .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet)
                         
                         Text(saveStatus)
@@ -245,7 +245,7 @@ struct VoiceCaptureMemoryOS: View {
             VStack(alignment: .leading, spacing: NeurolineMemoryOS.Spacing.md) {
                 HStack(spacing: NeurolineMemoryOS.Spacing.sm) {
                     Image(systemName: "exclamationmark.triangle")
-                        .font(.system(size: 16, weight: .medium))
+                        .font(.neurolineRounded(16, weight: .medium))
                         .foregroundStyle(Color.orange)
                     
                     Text(message)
@@ -260,7 +260,7 @@ struct VoiceCaptureMemoryOS: View {
                     } label: {
                         HStack(spacing: 6) {
                             Image(systemName: "gear")
-                                .font(.system(size: 12, weight: .semibold))
+                                .font(.neurolineRounded(12, weight: .semibold))
                             Text("Open Settings")
                                 .font(NeurolineMemoryOS.Typography.caption())
                         }
@@ -281,7 +281,7 @@ struct VoiceCaptureMemoryOS: View {
     private func statusRow(icon: String, text: String, showProgress: Bool) -> some View {
         HStack(spacing: NeurolineMemoryOS.Spacing.md) {
             Image(systemName: icon)
-                .font(.system(size: 18, weight: .medium))
+                .font(.neurolineRounded(18, weight: .medium))
                 .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet)
             
             VStack(alignment: .leading, spacing: 6) {
@@ -366,7 +366,7 @@ struct VoiceCaptureMemoryOS: View {
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: "text.cursor")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.neurolineRounded(11, weight: .semibold))
                 Text("Type instead")
                     .font(NeurolineMemoryOS.Typography.caption())
             }
@@ -487,7 +487,7 @@ struct MemoryOSActionButton: View {
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: icon)
-                .font(.system(size: 17, weight: .semibold))
+                .font(.neurolineRounded(17, weight: .semibold))
             
             Text(title)
                 .font(NeurolineMemoryOS.Typography.bodyMedium())
@@ -577,7 +577,7 @@ struct MemoryOSSecondaryButton: View {
         Button(action: action) {
             HStack(spacing: 7) {
                 Image(systemName: icon)
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.neurolineRounded(12, weight: .semibold))
                 
                 Text(title)
                     .font(NeurolineMemoryOS.Typography.caption())

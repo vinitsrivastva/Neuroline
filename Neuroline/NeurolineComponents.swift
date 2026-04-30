@@ -29,7 +29,7 @@ struct TopAppHeader: View {
                 if let trailingSystemImage, let trailingAction {
                     Button(action: trailingAction) {
                         Image(systemName: trailingSystemImage)
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.neurolineRounded(13, weight: .semibold))
                             .foregroundStyle(NeurolineTheme.Colors.textMuted)
                             .frame(width: 28, height: 28)
                             .background(NeurolineTheme.Colors.surfaceInset)
@@ -297,7 +297,7 @@ struct MicrophoneButton: View {
                 )
                 .overlay {
                     Image(systemName: "mic.fill")
-                        .font(.system(size: 22, weight: .semibold))
+                        .font(.neurolineRounded(22, weight: .semibold))
                         .foregroundStyle(.white)
                 }
                 .opacity(isDisabled ? 0.55 : 1.0)
@@ -354,9 +354,9 @@ struct QuickCaptureButton: View {
         Button(action: action) {
             HStack(spacing: 8) {
                 Image(systemName: "plus")
-                    .font(.system(size: 12, weight: .bold))
+                    .font(.neurolineRounded(12, weight: .bold))
                 Image(systemName: "mic.fill")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.neurolineRounded(13, weight: .semibold))
             }
             .foregroundStyle(NeurolineTheme.Colors.textPrimary)
             .padding(.horizontal, 14)
