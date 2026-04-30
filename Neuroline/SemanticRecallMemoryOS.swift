@@ -1,186 +1,172 @@
 import SwiftUI
 
-// MARK: - Semantic Recall - Neuroline Memory OS Design
-// A private semantic memory interface for asking your mind anything
+// MARK: - Memory Recall Screen
 
 struct SemanticRecallMemoryOS: View {
     @StateObject private var viewModel = SemanticRecallViewModel()
     @StateObject private var appearanceManager = AppearanceManager.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var isQueryFocused: Bool
-    
+
+    // Free / Pro access tracking
+    @AppStorage("neuroline.isPro")   private var isPro: Bool = false
+    @AppStorage("recall.day")        private var recallDayStr: String = ""
+    @AppStorage("recall.count")      private var recallCountStored: Int = 0
+
+    @State private var showProUpgrade = false
+    @State private var headerAppeared = false
+
+    private let freeDailyLimit = 1
+
+    // MARK: - Body
+
     var body: some View {
         ZStack {
-            // Fluidic background
             FluidicMemoryBackground()
-            
+
             ScrollView(showsIndicators: false) {
                 LazyVStack(spacing: 0) {
-                    // Integrated title area (no detached header)
-                    titleSection
-                        .padding(.top, NeurolineMemoryOS.Spacing.xxxl)
+                    headerSection
+                        .padding(.top, NeurolineMemoryOS.Spacing.xl)
                         .padding(.horizontal, NeurolineMemoryOS.Spacing.xl)
-                    
-                    // Ask your memory search field
-                    searchFieldSection
-                        .padding(.top, NeurolineMemoryOS.Spacing.xxl)
+                        .opacity(headerAppeared ? 1 : 0)
+                        .offset(y: headerAppeared ? 0 : -12)
+                        .animation(
+                            reduceMotion ? .none : .spring(response: 0.6, dampingFraction: 0.85),
+                            value: headerAppeared
+                        )
+
+                    recallInputField
+                        .padding(.top, NeurolineMemoryOS.Spacing.xl)
                         .padding(.horizontal, NeurolineMemoryOS.Spacing.xl)
-                    
-                    // Suggestion chips or empty state
-                    if viewModel.answer == nil && !viewModel.isSearching {
-                        if viewModel.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                            emptyStateSection
-                                .padding(.top, NeurolineMemoryOS.Spacing.xl)
-                                .padding(.horizontal, NeurolineMemoryOS.Spacing.xl)
-                            
-                            if !viewModel.suggestions.isEmpty {
-                                suggestionsSection
-                                    .padding(.top, NeurolineMemoryOS.Spacing.lg)
-                                    .padding(.horizontal, NeurolineMemoryOS.Spacing.xl)
-                            }
-                        } else {
-                            // Query entered but not submitted
-                            readyToAskHint
-                                .padding(.top, NeurolineMemoryOS.Spacing.xl)
-                                .padding(.horizontal, NeurolineMemoryOS.Spacing.xl)
-                        }
-                    }
-                    
-                    // Searching state
-                    if viewModel.isSearching {
-                        searchingStateSection
-                            .padding(.top, NeurolineMemoryOS.Spacing.xl)
-                            .padding(.horizontal, NeurolineMemoryOS.Spacing.xl)
-                    }
-                    
-                    // Answer card
-                    if let answer = viewModel.answer {
-                        answerSection(answer: answer)
-                            .padding(.top, NeurolineMemoryOS.Spacing.xl)
-                            .padding(.horizontal, NeurolineMemoryOS.Spacing.xl)
-                    }
-                    
-                    // Error state
-                    if let error = viewModel.errorMessage {
-                        errorSection(message: error)
-                            .padding(.top, NeurolineMemoryOS.Spacing.xl)
-                            .padding(.horizontal, NeurolineMemoryOS.Spacing.xl)
-                    }
-                    
-                    // Linked memories
-                    if !viewModel.results.isEmpty {
-                        linkedMemoriesSection(title: "Linked Memories", results: viewModel.results, quality: .strong)
-                            .padding(.top, NeurolineMemoryOS.Spacing.xl)
-                            .padding(.horizontal, NeurolineMemoryOS.Spacing.xl)
-                    }
-                    
-                    // Possible matches
-                    if !viewModel.possibleResults.isEmpty {
-                        linkedMemoriesSection(title: "Possible Matches", results: viewModel.possibleResults, quality: .possible)
-                            .padding(.top, NeurolineMemoryOS.Spacing.lg)
-                            .padding(.horizontal, NeurolineMemoryOS.Spacing.xl)
-                    }
-                    
-                    // No matches state
-                    if viewModel.matchQuality == .none && viewModel.answer != nil && viewModel.results.isEmpty && viewModel.possibleResults.isEmpty {
-                        noMatchesSection
-                            .padding(.top, NeurolineMemoryOS.Spacing.xl)
-                            .padding(.horizontal, NeurolineMemoryOS.Spacing.xl)
-                    }
-                    
-                    // Clear button
-                    if viewModel.answer != nil || !viewModel.query.isEmpty {
-                        clearButton
-                            .padding(.top, NeurolineMemoryOS.Spacing.xxl)
-                    }
-                    
-                    Spacer(minLength: 100)
+                        .opacity(headerAppeared ? 1 : 0)
+                        .offset(y: headerAppeared ? 0 : -8)
+                        .animation(
+                            reduceMotion ? .none : .spring(response: 0.6, dampingFraction: 0.85).delay(0.06),
+                            value: headerAppeared
+                        )
+
+                    screenContent
+                        .padding(.horizontal, NeurolineMemoryOS.Spacing.xl)
+                        .padding(.bottom, 110)
                 }
             }
         }
         .preferredColorScheme(appearanceManager.currentMode.colorScheme)
-        .task {
-            await viewModel.loadSuggestions()
-        }
+        .onAppear { headerAppeared = true }
+        .task { await viewModel.loadSuggestions() }
         .onReceive(NotificationCenter.default.publisher(for: .thoughtsDidChange)) { _ in
-            Task {
-                await viewModel.loadSuggestions()
-            }
+            Task { await viewModel.loadSuggestions() }
+        }
+        .sheet(isPresented: $showProUpgrade) {
+            NeurolineProView(
+                onContinueFree: { showProUpgrade = false },
+                onDismiss: { showProUpgrade = false }
+            )
         }
     }
-    
-    // MARK: - Title Section (Integrated, No Header Bar)
-    
-    private var titleSection: some View {
-        VStack(alignment: .leading, spacing: NeurolineMemoryOS.Spacing.sm) {
-            // Title
-            Text("Semantic Recall")
+
+    // MARK: - Header
+
+    private var headerSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Memory Recall")
                 .font(NeurolineMemoryOS.Typography.screenTitle())
                 .foregroundStyle(NeurolineMemoryOS.Colors.textPrimary)
-            
+
             HStack(spacing: NeurolineMemoryOS.Spacing.sm) {
-                // Section label
-                Text("ASK NEUROLINE")
+                Text("PRIVATE RECALL")
                     .font(NeurolineMemoryOS.Typography.micro())
                     .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
-                    .textCase(.uppercase)
                     .kerning(0.8)
-                
-                // Privacy badge
+
                 OnDeviceMemoryBadge()
+
+                Spacer()
+
+                recallAccessChip
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
-    
-    // MARK: - Search Field Section
-    
-    private var searchFieldSection: some View {
+
+    @ViewBuilder
+    private var recallAccessChip: some View {
+        if isPro {
+            HStack(spacing: 4) {
+                Image(systemName: "infinity")
+                    .font(.neurolineRounded(10, weight: .bold))
+                Text("Pro")
+                    .font(NeurolineMemoryOS.Typography.micro())
+            }
+            .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(NeurolineMemoryOS.Colors.neuralViolet.opacity(0.10))
+            .clipShape(Capsule())
+        } else {
+            let remaining = max(0, freeDailyLimit - recallsUsedToday)
+            HStack(spacing: 5) {
+                Circle()
+                    .fill(remaining > 0
+                        ? NeurolineMemoryOS.Colors.neuralViolet
+                        : NeurolineMemoryOS.Colors.textTertiary.opacity(0.5))
+                    .frame(width: 5, height: 5)
+                Text(remaining > 0 ? "1 recall today" : "Limit reached")
+                    .font(NeurolineMemoryOS.Typography.micro())
+                    .foregroundStyle(remaining > 0
+                        ? NeurolineMemoryOS.Colors.textSecondary
+                        : NeurolineMemoryOS.Colors.textTertiary)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(NeurolineMemoryOS.Colors.surfaceTinted)
+            .clipShape(Capsule())
+        }
+    }
+
+    // MARK: - Recall Input
+
+    private var recallInputField: some View {
         HStack(spacing: NeurolineMemoryOS.Spacing.md) {
-            // Search icon
             Image(systemName: "magnifyingglass")
                 .font(.neurolineRounded(16, weight: .medium))
-                .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
-            
-            // Text field
-            TextField("Ask your memory anything...", text: $viewModel.query)
+                .foregroundStyle(
+                    isQueryFocused
+                        ? NeurolineMemoryOS.Colors.neuralViolet
+                        : NeurolineMemoryOS.Colors.textTertiary
+                )
+                .animation(NeurolineMemoryOS.Motion.spring, value: isQueryFocused)
+
+            TextField("Recall what's been on your mind...", text: $viewModel.query)
                 .font(NeurolineMemoryOS.Typography.body())
                 .foregroundStyle(NeurolineMemoryOS.Colors.textPrimary)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .focused($isQueryFocused)
                 .submitLabel(.search)
-                .onSubmit {
-                    Task { await viewModel.ask() }
-                }
-            
-            // Submit button
-            Button {
-                isQueryFocused = false
-                Task { await viewModel.ask() }
-            } label: {
+                .onSubmit { submitRecall() }
+
+            Button { submitRecall() } label: {
                 ZStack {
                     Circle()
                         .fill(
-                            canSubmitQuery
+                            canSubmit
                                 ? NeurolineMemoryOS.Gradients.memoryOrb
                                 : LinearGradient(
-                                    colors: [
-                                        NeurolineMemoryOS.Colors.surfaceTinted,
-                                        NeurolineMemoryOS.Colors.surfaceTinted
-                                    ],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
+                                    colors: [NeurolineMemoryOS.Colors.surfaceTinted,
+                                             NeurolineMemoryOS.Colors.surfaceTinted],
+                                    startPoint: .topLeading, endPoint: .bottomTrailing
                                 )
                         )
                         .frame(width: 36, height: 36)
-                    
+
                     Image(systemName: "arrow.right")
                         .font(.neurolineRounded(14, weight: .semibold))
-                        .foregroundStyle(canSubmitQuery ? .white : NeurolineMemoryOS.Colors.textTertiary)
+                        .foregroundStyle(canSubmit ? .white : NeurolineMemoryOS.Colors.textTertiary)
                 }
             }
-            .disabled(!canSubmitQuery || viewModel.isSearching)
+            .disabled(!canSubmit)
             .buttonStyle(MemoryButtonStyle())
         }
         .padding(NeurolineMemoryOS.Spacing.lg)
@@ -188,214 +174,548 @@ struct SemanticRecallMemoryOS: View {
             ZStack {
                 RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.lg, style: .continuous)
                     .fill(NeurolineMemoryOS.Gradients.glassShimmer)
-                
                 RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.lg, style: .continuous)
                     .strokeBorder(
                         isQueryFocused
-                            ? NeurolineMemoryOS.Colors.neuralViolet.opacity(0.4)
+                            ? NeurolineMemoryOS.Colors.neuralViolet.opacity(0.40)
                             : NeurolineMemoryOS.Colors.border,
                         lineWidth: isQueryFocused ? 1.5 : 1
                     )
+                    .animation(NeurolineMemoryOS.Motion.spring, value: isQueryFocused)
             }
         )
         .shadow(
             color: isQueryFocused
-                ? NeurolineMemoryOS.Colors.neuralViolet.opacity(0.15)
+                ? NeurolineMemoryOS.Colors.neuralViolet.opacity(0.12)
                 : NeurolineMemoryOS.Elevation.card().0,
-            radius: isQueryFocused ? 16 : NeurolineMemoryOS.Elevation.card().1,
+            radius: isQueryFocused ? 18 : NeurolineMemoryOS.Elevation.card().1,
             x: 0,
             y: NeurolineMemoryOS.Elevation.card().3
         )
         .animation(NeurolineMemoryOS.Motion.springGentle, value: isQueryFocused)
     }
-    
-    // MARK: - Empty State Section
-    
-    private var emptyStateSection: some View {
-        VStack(alignment: .leading, spacing: NeurolineMemoryOS.Spacing.md) {
-            // Animated memory icon
-            ZStack {
-                if !reduceMotion {
-                    Circle()
-                        .stroke(NeurolineMemoryOS.Colors.neuralViolet.opacity(0.15), lineWidth: 2)
-                        .frame(width: 60, height: 60)
-                        .scaleEffect(pulseScale)
-                        .opacity(pulseOpacity)
+
+    // MARK: - Content Router
+
+    @ViewBuilder
+    private var screenContent: some View {
+        // Free limit reached (and no existing answer to show)
+        if !isPro && hasReachedDailyLimit && viewModel.answer == nil && !viewModel.isSearching {
+            RecallLimitCard(onUpgrade: { showProUpgrade = true })
+                .padding(.top, NeurolineMemoryOS.Spacing.xl)
+                .transition(.opacity.combined(with: .move(edge: .top)))
+
+        // Searching state
+        } else if viewModel.isSearching {
+            RecallLoadingView(statusMessage: viewModel.statusMessage)
+                .padding(.top, NeurolineMemoryOS.Spacing.xl)
+                .transition(.opacity.combined(with: .scale(scale: 0.97)))
+
+        // Result state
+        } else if let answer = viewModel.answer {
+            VStack(spacing: 0) {
+                MemoryAnswerCard(answer: answer)
+                    .padding(.top, NeurolineMemoryOS.Spacing.xl)
+
+                if let error = viewModel.errorMessage {
+                    recallErrorBanner(error)
+                        .padding(.top, NeurolineMemoryOS.Spacing.md)
                 }
-                
-                Circle()
-                    .fill(
-                        RadialGradient(
-                            colors: [
-                                NeurolineMemoryOS.Colors.neuralViolet.opacity(0.15),
-                                NeurolineMemoryOS.Colors.memoryBlue.opacity(0.08),
-                                .clear
-                            ],
-                            center: .center,
-                            startRadius: 0,
-                            endRadius: 30
-                        )
+
+                if !viewModel.results.isEmpty {
+                    connectedMemoriesSection(
+                        title: "CONNECTED MEMORIES",
+                        iconName: "link",
+                        results: viewModel.results,
+                        quality: .strong
                     )
-                    .frame(width: 50, height: 50)
-                
-                Image(systemName: "brain.head.profile")
-                    .font(.neurolineRounded(22, weight: .medium))
-                    .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet)
+                    .padding(.top, NeurolineMemoryOS.Spacing.xl)
+                }
+
+                if !viewModel.possibleResults.isEmpty {
+                    connectedMemoriesSection(
+                        title: "RELATED THREADS",
+                        iconName: "sparkle",
+                        results: viewModel.possibleResults,
+                        quality: .possible
+                    )
+                    .padding(.top, NeurolineMemoryOS.Spacing.lg)
+                }
+
+                if viewModel.matchQuality == .none
+                    && viewModel.results.isEmpty
+                    && viewModel.possibleResults.isEmpty {
+                    noMatchCard
+                        .padding(.top, NeurolineMemoryOS.Spacing.xl)
+                }
+
+                if !isPro {
+                    ProUpgradeNudge(onUpgrade: { showProUpgrade = true })
+                        .padding(.top, NeurolineMemoryOS.Spacing.xl)
+                }
+
+                clearButton
+                    .padding(.top, NeurolineMemoryOS.Spacing.xxl)
             }
-            .frame(height: 70)
-            .padding(.bottom, NeurolineMemoryOS.Spacing.sm)
-            
-            // Content
-            VStack(alignment: .leading, spacing: NeurolineMemoryOS.Spacing.sm) {
-                Text("Ask your memory anything")
-                    .font(NeurolineMemoryOS.Typography.sectionTitle())
-                    .foregroundStyle(NeurolineMemoryOS.Colors.textPrimary)
-                
-                Text("Recall runs locally on this device.")
-                    .font(NeurolineMemoryOS.Typography.body())
-                    .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
-                
-                Text("Suggestions are generated from your local memories.")
-                    .font(NeurolineMemoryOS.Typography.caption())
-                    .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
-                    .padding(.top, 2)
-            }
-        }
-        .padding(NeurolineMemoryOS.Spacing.xl)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.xl, style: .continuous)
-                .fill(NeurolineMemoryOS.Gradients.glassShimmer)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.xl, style: .continuous)
-                .strokeBorder(NeurolineMemoryOS.Colors.borderSubtle, lineWidth: 1)
-        )
-        .shadow(
-            color: NeurolineMemoryOS.Elevation.card().0,
-            radius: NeurolineMemoryOS.Elevation.card().1,
-            x: 0,
-            y: NeurolineMemoryOS.Elevation.card().3
-        )
-    }
-    
-    // MARK: - Suggestions Section
-    
-    private var suggestionsSection: some View {
-        VStack(alignment: .leading, spacing: NeurolineMemoryOS.Spacing.md) {
-            Text("Suggestions")
-                .font(NeurolineMemoryOS.Typography.caption())
-                .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
-                .textCase(.uppercase)
-                .kerning(0.6)
-            
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: NeurolineMemoryOS.Spacing.sm) {
-                    ForEach(Array(viewModel.suggestions.prefix(4).enumerated()), id: \.element.id) { index, suggestion in
-                        Button {
-                            Task { await viewModel.selectSuggestion(suggestion) }
-                        } label: {
-                            MemorySuggestionChip(title: suggestion.title)
-                        }
-                        .buttonStyle(MemoryButtonStyle())
-                        .transition(.opacity.combined(with: .scale(scale: 0.9)))
-                        .animation(
-                            reduceMotion ? .none : NeurolineMemoryOS.Motion.springGentle.delay(Double(index) * 0.05),
-                            value: viewModel.suggestions.count
-                        )
+
+        // Empty / ready state
+        } else {
+            VStack(spacing: 0) {
+                if !viewModel.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    readyToAskHint
+                        .padding(.top, NeurolineMemoryOS.Spacing.xl)
+                        .transition(.opacity.combined(with: .move(edge: .top)))
+                } else {
+                    RecallEmptyState(reduceMotion: reduceMotion)
+                        .padding(.top, NeurolineMemoryOS.Spacing.xl)
+
+                    if !viewModel.suggestions.isEmpty {
+                        suggestionsSection
+                            .padding(.top, NeurolineMemoryOS.Spacing.lg)
                     }
                 }
             }
         }
     }
-    
+
     // MARK: - Ready to Ask Hint
-    
+
     private var readyToAskHint: some View {
         HStack(spacing: NeurolineMemoryOS.Spacing.md) {
-            Image(systemName: "arrow.right.circle")
-                .font(.neurolineRounded(18, weight: .medium))
-                .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet)
-            
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Tap ask to search your memories")
+            ZStack {
+                Circle()
+                    .fill(NeurolineMemoryOS.Colors.neuralViolet.opacity(0.10))
+                    .frame(width: 36, height: 36)
+                Image(systemName: "arrow.right.circle.fill")
+                    .font(.neurolineRounded(16, weight: .medium))
+                    .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Ready to recall")
                     .font(NeurolineMemoryOS.Typography.bodyMedium())
                     .foregroundStyle(NeurolineMemoryOS.Colors.textPrimary)
-                
                 Text("Recall runs locally on this device")
                     .font(NeurolineMemoryOS.Typography.caption())
                     .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
             }
+            Spacer()
         }
         .padding(NeurolineMemoryOS.Spacing.lg)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.lg, style: .continuous)
-                .fill(NeurolineMemoryOS.Colors.surfaceElevated)
+            ZStack {
+                RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.lg, style: .continuous)
+                    .fill(NeurolineMemoryOS.Gradients.glassShimmer)
+                RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.lg, style: .continuous)
+                    .strokeBorder(NeurolineMemoryOS.Colors.neuralViolet.opacity(0.20), lineWidth: 1)
+            }
         )
-        .overlay(
-            RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.lg, style: .continuous)
-                .strokeBorder(NeurolineMemoryOS.Colors.borderSubtle, lineWidth: 1)
-        )
-        .transition(.opacity.combined(with: .move(edge: .top)))
     }
-    
-    // MARK: - Searching State Section
-    
-    private var searchingStateSection: some View {
-        HStack(spacing: NeurolineMemoryOS.Spacing.md) {
-            ProgressView()
-                .tint(NeurolineMemoryOS.Colors.neuralViolet)
-            
-            VStack(alignment: .leading, spacing: 4) {
-                Text(viewModel.statusMessage ?? "Searching your local memories...")
+
+    // MARK: - Suggestions
+
+    private var suggestionsSection: some View {
+        VStack(alignment: .leading, spacing: NeurolineMemoryOS.Spacing.md) {
+            Text("SUGGESTIONS")
+                .font(NeurolineMemoryOS.Typography.micro())
+                .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
+                .kerning(1.0)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: NeurolineMemoryOS.Spacing.sm) {
+                    ForEach(Array(viewModel.suggestions.prefix(5).enumerated()), id: \.element.id) { index, suggestion in
+                        Button {
+                            Task { await viewModel.selectSuggestion(suggestion) }
+                        } label: {
+                            RecallSuggestionChip(title: suggestion.title)
+                        }
+                        .buttonStyle(MemoryButtonStyle())
+                        .transition(.opacity.combined(with: .scale(scale: 0.9)))
+                        .animation(
+                            reduceMotion ? .none : NeurolineMemoryOS.Motion.springGentle.delay(Double(index) * 0.06),
+                            value: viewModel.suggestions.count
+                        )
+                    }
+                }
+                .padding(.horizontal, 2)
+            }
+        }
+    }
+
+    // MARK: - Connected Memories
+
+    private func connectedMemoriesSection(
+        title: String,
+        iconName: String,
+        results: [VectorSearchResult],
+        quality: RecallMatchQuality
+    ) -> some View {
+        VStack(alignment: .leading, spacing: NeurolineMemoryOS.Spacing.md) {
+            HStack(spacing: NeurolineMemoryOS.Spacing.sm) {
+                Image(systemName: iconName)
+                    .font(.neurolineRounded(11, weight: .semibold))
+                    .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
+                Text(title)
+                    .font(NeurolineMemoryOS.Typography.micro())
+                    .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
+                    .kerning(1.0)
+                Spacer()
+                Text("\(results.count)")
+                    .font(NeurolineMemoryOS.Typography.micro())
+                    .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(NeurolineMemoryOS.Colors.surfaceTinted)
+                    .clipShape(Capsule())
+            }
+
+            VStack(spacing: NeurolineMemoryOS.Spacing.sm) {
+                ForEach(Array(results.enumerated()), id: \.element.id) { index, result in
+                    ConnectedMemoryCard(
+                        content: excerpt(result.thought.content),
+                        timestamp: relativeTime(result.thought.createdAt),
+                        tags: result.thought.tags,
+                        score: result.score,
+                        quality: quality,
+                        animationDelay: Double(index) * 0.06
+                    )
+                }
+            }
+        }
+    }
+
+    // MARK: - No Match
+
+    private var noMatchCard: some View {
+        VStack(alignment: .leading, spacing: NeurolineMemoryOS.Spacing.md) {
+            HStack(spacing: NeurolineMemoryOS.Spacing.sm) {
+                ZStack {
+                    Circle()
+                        .fill(NeurolineMemoryOS.Colors.textTertiary.opacity(0.08))
+                        .frame(width: 36, height: 36)
+                    Image(systemName: "questionmark")
+                        .font(.neurolineRounded(14, weight: .medium))
+                        .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
+                }
+                Text("No strong memory match found yet")
+                    .font(NeurolineMemoryOS.Typography.bodyMedium())
+                    .foregroundStyle(NeurolineMemoryOS.Colors.textPrimary)
+            }
+            Text("Try a more specific thought, person, topic, or feeling. The more you capture, the better recall becomes.")
+                .font(NeurolineMemoryOS.Typography.body())
+                .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
+                .lineSpacing(3)
+        }
+        .padding(NeurolineMemoryOS.Spacing.lg)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            ZStack {
+                RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.lg, style: .continuous)
+                    .fill(NeurolineMemoryOS.Colors.surfaceElevated)
+                RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.lg, style: .continuous)
+                    .strokeBorder(NeurolineMemoryOS.Colors.borderSubtle, lineWidth: 1)
+            }
+        )
+    }
+
+    // MARK: - Error Banner
+
+    private func recallErrorBanner(_ message: String) -> some View {
+        HStack(spacing: NeurolineMemoryOS.Spacing.sm) {
+            Image(systemName: "exclamationmark.triangle")
+                .font(.neurolineRounded(13, weight: .medium))
+                .foregroundStyle(Color.orange.opacity(0.80))
+            Text(message)
+                .font(NeurolineMemoryOS.Typography.caption())
+                .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
+                .lineSpacing(2)
+        }
+        .padding(NeurolineMemoryOS.Spacing.md)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.orange.opacity(0.07))
+        .overlay(
+            RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.md, style: .continuous)
+                .strokeBorder(Color.orange.opacity(0.25), lineWidth: 1)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.md, style: .continuous))
+    }
+
+    // MARK: - Clear Button
+
+    private var clearButton: some View {
+        Button {
+            withAnimation(NeurolineMemoryOS.Motion.spring) {
+                viewModel.clear()
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "arrow.counterclockwise")
+                    .font(.neurolineRounded(11, weight: .semibold))
+                Text("Clear")
+                    .font(NeurolineMemoryOS.Typography.caption())
+            }
+            .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 10)
+            .background(NeurolineMemoryOS.Colors.surfaceTinted.opacity(0.5))
+            .clipShape(Capsule())
+        }
+        .buttonStyle(MemoryButtonStyle())
+        .frame(maxWidth: .infinity)
+    }
+
+    // MARK: - Logic Helpers
+
+    private var canSubmit: Bool {
+        !viewModel.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !viewModel.isSearching
+            && (isPro || !hasReachedDailyLimit)
+    }
+
+    private var hasReachedDailyLimit: Bool {
+        recallsUsedToday >= freeDailyLimit
+    }
+
+    private var recallsUsedToday: Int {
+        recallDayStr == todayString() ? recallCountStored : 0
+    }
+
+    private func submitRecall() {
+        guard canSubmit else {
+            if !isPro && hasReachedDailyLimit { showProUpgrade = true }
+            return
+        }
+        isQueryFocused = false
+        Task {
+            await viewModel.ask()
+            if !isPro && viewModel.answer != nil {
+                recordRecallUsed()
+            }
+        }
+    }
+
+    private func recordRecallUsed() {
+        let today = todayString()
+        if recallDayStr == today {
+            recallCountStored += 1
+        } else {
+            recallDayStr = today
+            recallCountStored = 1
+        }
+    }
+
+    private func todayString() -> String {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd"
+        return f.string(from: Date())
+    }
+
+    private func excerpt(_ text: String, limit: Int = 130) -> String {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard t.count > limit else { return t }
+        return String(t.prefix(limit)) + "…"
+    }
+
+    private func relativeTime(_ date: Date) -> String {
+        let f = RelativeDateTimeFormatter()
+        f.unitsStyle = .abbreviated
+        return f.localizedString(for: date, relativeTo: Date())
+    }
+}
+
+// MARK: - Recall Empty State
+
+private struct RecallEmptyState: View {
+    let reduceMotion: Bool
+    @State private var breathe = false
+    @State private var ring1Scale: CGFloat = 1.0
+    @State private var ring2Scale: CGFloat = 1.0
+    @State private var nodeOpacities: [Double] = [0.25, 0.45, 0.20, 0.55, 0.30]
+
+    var body: some View {
+        VStack(spacing: NeurolineMemoryOS.Spacing.xl) {
+            // Memory orb visual
+            ZStack {
+                if !reduceMotion {
+                    Circle()
+                        .stroke(NeurolineMemoryOS.Colors.neuralViolet.opacity(0.10), lineWidth: 1.5)
+                        .frame(width: 134, height: 134)
+                        .scaleEffect(ring1Scale)
+                        .opacity(ring1Scale > 1.08 ? 0.12 : 0.38)
+                    Circle()
+                        .stroke(NeurolineMemoryOS.Colors.memoryBlue.opacity(0.07), lineWidth: 1)
+                        .frame(width: 164, height: 164)
+                        .scaleEffect(ring2Scale)
+                        .opacity(ring2Scale > 1.08 ? 0.08 : 0.25)
+                }
+
+                // Satellite nodes
+                ForEach(0..<5, id: \.self) { i in
+                    let angle = Double(i) * 72.0 * .pi / 180.0
+                    let r: CGFloat = 72
+                    Circle()
+                        .fill(NeurolineMemoryOS.Colors.neuralViolet)
+                        .frame(width: 4, height: 4)
+                        .offset(x: r * CGFloat(cos(angle)), y: r * CGFloat(sin(angle)))
+                        .opacity(nodeOpacities[i])
+                }
+
+                // Core orb
+                Circle()
+                    .fill(NeurolineMemoryOS.Gradients.memoryOrb)
+                    .frame(width: 76, height: 76)
+                    .shadow(color: NeurolineMemoryOS.Colors.neuralViolet.opacity(0.35), radius: 22)
+                    .scaleEffect(breathe ? 1.05 : 1.0)
+                    .animation(
+                        reduceMotion ? .none : .easeInOut(duration: 2.8).repeatForever(autoreverses: true),
+                        value: breathe
+                    )
+                    .overlay {
+                        Image(systemName: "sparkles")
+                            .font(.neurolineRounded(28, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.90))
+                    }
+            }
+            .frame(width: 190, height: 190)
+            .onAppear {
+                guard !reduceMotion else { return }
+                breathe = true
+                withAnimation(.easeInOut(duration: 3.2).repeatForever(autoreverses: true)) {
+                    ring1Scale = 1.14
+                }
+                withAnimation(.easeInOut(duration: 4.0).repeatForever(autoreverses: true).delay(0.7)) {
+                    ring2Scale = 1.11
+                }
+                let targets: [Double] = [0.55, 0.18, 0.62, 0.24, 0.48]
+                for i in 0..<5 {
+                    withAnimation(
+                        .easeInOut(duration: 1.8 + Double(i) * 0.26)
+                            .repeatForever(autoreverses: true)
+                            .delay(Double(i) * 0.32)
+                    ) {
+                        nodeOpacities[i] = targets[i]
+                    }
+                }
+            }
+
+            VStack(spacing: NeurolineMemoryOS.Spacing.sm) {
+                Text("Ask your memory anything")
+                    .font(NeurolineMemoryOS.Typography.sectionTitle())
+                    .foregroundStyle(NeurolineMemoryOS.Colors.textPrimary)
+                    .multilineTextAlignment(.center)
+
+                Text("Recall surfaces patterns, connections, and thoughts you've saved — running entirely on this device.")
                     .font(NeurolineMemoryOS.Typography.body())
                     .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .lineSpacing(3)
             }
         }
-        .padding(NeurolineMemoryOS.Spacing.lg)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.lg, style: .continuous)
-                .fill(NeurolineMemoryOS.Gradients.glassShimmer)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.lg, style: .continuous)
-                .strokeBorder(NeurolineMemoryOS.Colors.neuralViolet.opacity(0.3), lineWidth: 1)
-        )
-        .transition(.opacity.combined(with: .scale(scale: 0.96)))
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, NeurolineMemoryOS.Spacing.lg)
     }
-    
-    // MARK: - Answer Section
-    
-    private func answerSection(answer: String) -> some View {
-        VStack(alignment: .leading, spacing: NeurolineMemoryOS.Spacing.md) {
-            // Answer icon
+}
+
+// MARK: - Recall Loading View
+
+private struct RecallLoadingView: View {
+    let statusMessage: String?
+    @State private var orbScale: CGFloat = 1.0
+    @State private var ring1Scale: CGFloat = 1.0
+    @State private var ring1Opacity: Double = 0.45
+    @State private var ring2Scale: CGFloat = 1.0
+    @State private var ring2Opacity: Double = 0.30
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack(spacing: NeurolineMemoryOS.Spacing.xl) {
+            ZStack {
+                if !reduceMotion {
+                    Circle()
+                        .stroke(NeurolineMemoryOS.Colors.neuralViolet.opacity(ring1Opacity), lineWidth: 2)
+                        .frame(width: 92, height: 92)
+                        .scaleEffect(ring1Scale)
+                    Circle()
+                        .stroke(NeurolineMemoryOS.Colors.memoryBlue.opacity(ring2Opacity), lineWidth: 1.5)
+                        .frame(width: 118, height: 118)
+                        .scaleEffect(ring2Scale)
+                }
+
+                Circle()
+                    .fill(NeurolineMemoryOS.Gradients.memoryOrb)
+                    .frame(width: 62, height: 62)
+                    .shadow(color: NeurolineMemoryOS.Colors.neuralViolet.opacity(0.40), radius: 16)
+                    .scaleEffect(orbScale)
+                    .overlay {
+                        Image(systemName: "sparkles")
+                            .font(.neurolineRounded(22, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.90))
+                    }
+            }
+            .frame(width: 140, height: 140)
+            .onAppear {
+                guard !reduceMotion else { return }
+                withAnimation(.easeInOut(duration: 1.3).repeatForever(autoreverses: true)) {
+                    orbScale = 1.07
+                }
+                withAnimation(.easeOut(duration: 1.8).repeatForever(autoreverses: false)) {
+                    ring1Scale = 1.75
+                    ring1Opacity = 0.0
+                }
+                withAnimation(.easeOut(duration: 2.4).repeatForever(autoreverses: false).delay(0.55)) {
+                    ring2Scale = 1.65
+                    ring2Opacity = 0.0
+                }
+            }
+
+            Text(statusMessage ?? "Tracing connected thoughts...")
+                .font(NeurolineMemoryOS.Typography.body())
+                .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
+                .multilineTextAlignment(.center)
+                .animation(.easeInOut(duration: 0.3), value: statusMessage)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, NeurolineMemoryOS.Spacing.xl)
+    }
+}
+
+// MARK: - Memory Answer Card
+
+private struct MemoryAnswerCard: View {
+    let answer: String
+    @State private var appeared = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: NeurolineMemoryOS.Spacing.lg) {
             HStack(spacing: NeurolineMemoryOS.Spacing.sm) {
                 Image(systemName: "sparkles")
-                    .font(.neurolineRounded(14, weight: .semibold))
+                    .font(.neurolineRounded(13, weight: .semibold))
                     .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet)
-                
-                Text("Memory Answer")
-                    .font(NeurolineMemoryOS.Typography.caption())
-                    .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
-                    .textCase(.uppercase)
-                    .kerning(0.6)
+                Text("MEMORY ANSWER")
+                    .font(NeurolineMemoryOS.Typography.micro())
+                    .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
+                    .kerning(1.0)
+                Spacer()
             }
-            
-            // Answer text
+
             Text(answer)
                 .font(NeurolineMemoryOS.Typography.cardTitle())
                 .foregroundStyle(NeurolineMemoryOS.Colors.textPrimary)
                 .lineSpacing(5)
-            
-            // On-device indicator
+                .fixedSize(horizontal: false, vertical: true)
+
             HStack(spacing: 6) {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.neurolineRounded(12, weight: .semibold))
                     .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet)
-                
                 Text("Answered on device")
+                    .font(NeurolineMemoryOS.Typography.caption())
+                    .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
+                Text("·")
+                    .font(NeurolineMemoryOS.Typography.caption())
+                    .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
+                Text("From your saved memories")
                     .font(NeurolineMemoryOS.Typography.caption())
                     .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
             }
@@ -409,19 +729,18 @@ struct SemanticRecallMemoryOS: View {
                         LinearGradient(
                             colors: [
                                 NeurolineMemoryOS.Colors.surfaceElevated,
-                                NeurolineMemoryOS.Colors.surfaceTinted.opacity(0.3)
+                                NeurolineMemoryOS.Colors.neuralViolet.opacity(0.04)
                             ],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         )
                     )
-                
                 RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.xl, style: .continuous)
                     .strokeBorder(
                         LinearGradient(
                             colors: [
-                                NeurolineMemoryOS.Colors.neuralViolet.opacity(0.3),
-                                NeurolineMemoryOS.Colors.memoryBlue.opacity(0.2)
+                                NeurolineMemoryOS.Colors.neuralViolet.opacity(0.35),
+                                NeurolineMemoryOS.Colors.memoryBlue.opacity(0.20)
                             ],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
@@ -430,197 +749,280 @@ struct SemanticRecallMemoryOS: View {
                     )
             }
         )
-        .shadow(
-            color: NeurolineMemoryOS.Colors.neuralViolet.opacity(0.15),
-            radius: 16,
-            x: 0,
-            y: 4
-        )
-        .transition(.opacity.combined(with: .move(edge: .bottom)))
-    }
-    
-    // MARK: - Error Section
-    
-    private func errorSection(message: String) -> some View {
-        HStack(spacing: NeurolineMemoryOS.Spacing.md) {
-            Image(systemName: "exclamationmark.triangle")
-                .font(.neurolineRounded(18, weight: .medium))
-                .foregroundStyle(Color.orange)
-            
-            Text(message)
-                .font(NeurolineMemoryOS.Typography.body())
-                .foregroundStyle(NeurolineMemoryOS.Colors.textPrimary)
-        }
-        .padding(NeurolineMemoryOS.Spacing.lg)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.lg, style: .continuous)
-                .fill(Color.orange.opacity(0.08))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.lg, style: .continuous)
-                .strokeBorder(Color.orange.opacity(0.3), lineWidth: 1)
-        )
-        .transition(.opacity.combined(with: .scale(scale: 0.96)))
-    }
-    
-    // MARK: - Linked Memories Section
-    
-    private func linkedMemoriesSection(title: String, results: [VectorSearchResult], quality: RecallMatchQuality) -> some View {
-        VStack(alignment: .leading, spacing: NeurolineMemoryOS.Spacing.md) {
-            // Section header
-            HStack(spacing: NeurolineMemoryOS.Spacing.sm) {
-                Image(systemName: quality == .strong ? "link" : "sparkle")
-                    .font(.neurolineRounded(12, weight: .semibold))
-                    .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
-                
-                Text(title)
-                    .font(NeurolineMemoryOS.Typography.caption())
-                    .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
-                    .textCase(.uppercase)
-                    .kerning(0.6)
-                
-                Spacer()
-                
-                Text("\(results.count)")
-                    .font(NeurolineMemoryOS.Typography.micro())
-                    .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(NeurolineMemoryOS.Colors.surfaceTinted)
-                    .clipShape(Capsule())
-            }
-            
-            // Memory fragments
-            VStack(spacing: NeurolineMemoryOS.Spacing.sm) {
-                ForEach(Array(results.enumerated()), id: \.element.id) { index, result in
-                    MemoryFragmentCard(
-                        content: excerpt(result.thought.content),
-                        timestamp: relativeTime(result.thought.createdAt),
-                        tags: result.thought.tags,
-                        score: result.score,
-                        quality: quality
-                    )
-                    .transition(.opacity.combined(with: .move(edge: .bottom)))
-                    .animation(
-                        reduceMotion ? .none : NeurolineMemoryOS.Motion.springGentle.delay(Double(index) * 0.05),
-                        value: results.count
-                    )
-                }
+        .shadow(color: NeurolineMemoryOS.Colors.neuralViolet.opacity(0.14), radius: 20, x: 0, y: 6)
+        .opacity(appeared ? 1 : 0)
+        .offset(y: appeared ? 0 : 10)
+        .onAppear {
+            withAnimation(reduceMotion ? .none : .spring(response: 0.55, dampingFraction: 0.82)) {
+                appeared = true
             }
         }
-    }
-    
-    // MARK: - No Matches Section
-    
-    private var noMatchesSection: some View {
-        VStack(alignment: .leading, spacing: NeurolineMemoryOS.Spacing.md) {
-            HStack(spacing: NeurolineMemoryOS.Spacing.sm) {
-                Image(systemName: "sparkles")
-                    .font(.neurolineRounded(16, weight: .medium))
-                    .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
-                
-                Text("Not enough related memories yet")
-                    .font(NeurolineMemoryOS.Typography.bodyMedium())
-                    .foregroundStyle(NeurolineMemoryOS.Colors.textPrimary)
-            }
-            
-            Text("Try a simpler phrase, or capture more thoughts over time.")
-                .font(NeurolineMemoryOS.Typography.body())
-                .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
-                .lineSpacing(3)
-        }
-        .padding(NeurolineMemoryOS.Spacing.lg)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.lg, style: .continuous)
-                .fill(NeurolineMemoryOS.Colors.surfaceElevated)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.lg, style: .continuous)
-                .strokeBorder(NeurolineMemoryOS.Colors.borderSubtle, lineWidth: 1)
-        )
-        .transition(.opacity.combined(with: .scale(scale: 0.96)))
-    }
-    
-    // MARK: - Clear Button
-    
-    private var clearButton: some View {
-        Button {
-            withAnimation(NeurolineMemoryOS.Motion.spring) {
-                viewModel.clear()
-            }
-        } label: {
-            HStack(spacing: 6) {
-                Image(systemName: "arrow.counterclockwise")
-                    .font(.neurolineRounded(11, weight: .semibold))
-                
-                Text("Clear")
-                    .font(NeurolineMemoryOS.Typography.caption())
-            }
-            .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-            .background(NeurolineMemoryOS.Colors.surfaceTinted.opacity(0.5))
-            .clipShape(Capsule())
-        }
-        .buttonStyle(MemoryButtonStyle())
-        .frame(maxWidth: .infinity)
-    }
-    
-    // MARK: - Computed Properties
-    
-    private var canSubmitQuery: Bool {
-        !viewModel.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !viewModel.isSearching
-    }
-    
-    @State private var pulseScale: CGFloat = 1.0
-    @State private var pulseOpacity: Double = 0.6
-    
-    private var animationBinding: Binding<Bool> {
-        Binding(
-            get: { !reduceMotion },
-            set: { _ in }
-        )
-    }
-    
-    // MARK: - Helper Methods
-    
-    private func excerpt(_ text: String, limit: Int = 120) -> String {
-        let cleaned = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard cleaned.count > limit else { return cleaned }
-        let end = cleaned.index(cleaned.startIndex, offsetBy: limit)
-        return String(cleaned[..<end]) + "..."
-    }
-    
-    private func relativeTime(_ date: Date) -> String {
-        let formatter = RelativeDateTimeFormatter()
-        formatter.unitsStyle = .abbreviated
-        return formatter.localizedString(for: date, relativeTo: Date())
     }
 }
 
-// MARK: - Memory Suggestion Chip
+// MARK: - Connected Memory Card
 
-struct MemorySuggestionChip: View {
+private struct ConnectedMemoryCard: View {
+    let content: String
+    let timestamp: String
+    let tags: [String]
+    let score: Float
+    let quality: RecallMatchQuality
+    let animationDelay: Double
+    @State private var appeared = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: NeurolineMemoryOS.Spacing.sm) {
+            HStack(alignment: .top, spacing: NeurolineMemoryOS.Spacing.sm) {
+                Circle()
+                    .fill(nodeColor)
+                    .frame(width: 7, height: 7)
+                    .padding(.top, 6)
+
+                Text(content)
+                    .font(NeurolineMemoryOS.Typography.body())
+                    .foregroundStyle(NeurolineMemoryOS.Colors.textPrimary)
+                    .lineSpacing(3)
+                    .lineLimit(4)
+            }
+
+            HStack(spacing: NeurolineMemoryOS.Spacing.sm) {
+                Text(timestamp)
+                    .font(NeurolineMemoryOS.Typography.micro())
+                    .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
+
+                if let firstTag = tags.first {
+                    Text("#\(firstTag)")
+                        .font(NeurolineMemoryOS.Typography.micro())
+                        .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet.opacity(0.65))
+                }
+
+                #if DEBUG
+                Spacer()
+                Text(String(format: "%.2f", score))
+                    .font(NeurolineMemoryOS.Typography.micro())
+                    .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
+                    .monospacedDigit()
+                #endif
+            }
+            .padding(.leading, 19)
+        }
+        .padding(NeurolineMemoryOS.Spacing.lg)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            ZStack {
+                RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.lg, style: .continuous)
+                    .fill(NeurolineMemoryOS.Gradients.glassShimmer)
+                RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.lg, style: .continuous)
+                    .strokeBorder(borderColor, lineWidth: 1)
+            }
+        )
+        .opacity(appeared ? 1 : 0)
+        .offset(y: appeared ? 0 : 6)
+        .onAppear {
+            withAnimation(
+                reduceMotion ? .none : .spring(response: 0.5, dampingFraction: 0.82).delay(animationDelay)
+            ) {
+                appeared = true
+            }
+        }
+    }
+
+    private var nodeColor: Color {
+        quality == .strong
+            ? NeurolineMemoryOS.Colors.neuralViolet
+            : NeurolineMemoryOS.Colors.memoryBlue.opacity(0.55)
+    }
+
+    private var borderColor: Color {
+        quality == .strong
+            ? NeurolineMemoryOS.Colors.border
+            : NeurolineMemoryOS.Colors.borderSubtle
+    }
+}
+
+// MARK: - Recall Suggestion Chip
+
+private struct RecallSuggestionChip: View {
     let title: String
-    
+
     var body: some View {
         Text(title)
             .font(NeurolineMemoryOS.Typography.caption())
             .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet)
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
-            .background(NeurolineMemoryOS.Colors.neuralViolet.opacity(0.1))
+            .background(NeurolineMemoryOS.Colors.neuralViolet.opacity(0.09))
             .overlay(
                 RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.pill, style: .continuous)
-                    .strokeBorder(NeurolineMemoryOS.Colors.neuralViolet.opacity(0.2), lineWidth: 1)
+                    .strokeBorder(NeurolineMemoryOS.Colors.neuralViolet.opacity(0.20), lineWidth: 1)
             )
             .clipShape(Capsule())
     }
 }
 
-// MARK: - Memory Fragment Card
+// MARK: - Recall Limit Card
+
+private struct RecallLimitCard: View {
+    let onUpgrade: () -> Void
+    @State private var glowOpacity: Double = 0.28
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack(spacing: NeurolineMemoryOS.Spacing.xl) {
+            ZStack {
+                if !reduceMotion {
+                    Circle()
+                        .stroke(NeurolineMemoryOS.Colors.neuralViolet.opacity(glowOpacity), lineWidth: 1.5)
+                        .frame(width: 82, height: 82)
+                        .onAppear {
+                            withAnimation(.easeInOut(duration: 2.2).repeatForever(autoreverses: true)) {
+                                glowOpacity = 0.07
+                            }
+                        }
+                }
+                Circle()
+                    .fill(NeurolineMemoryOS.Colors.neuralViolet.opacity(0.08))
+                    .frame(width: 68, height: 68)
+                Image(systemName: "moon.zzz")
+                    .font(.neurolineRounded(26, weight: .medium))
+                    .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet)
+            }
+
+            VStack(spacing: NeurolineMemoryOS.Spacing.sm) {
+                Text("You've used your recall for today")
+                    .font(NeurolineMemoryOS.Typography.sectionTitle())
+                    .foregroundStyle(NeurolineMemoryOS.Colors.textPrimary)
+                    .multilineTextAlignment(.center)
+
+                Text("Free access includes 1 recall per day. Return tomorrow, or unlock unlimited memory recall with Pro.")
+                    .font(NeurolineMemoryOS.Typography.body())
+                    .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .lineSpacing(3)
+            }
+
+            VStack(spacing: 10) {
+                RecallProFeatureRow(icon: "infinity",    text: "Unlimited memory recall")
+                RecallProFeatureRow(icon: "sparkles",    text: "Deeper memory resurfacing")
+                RecallProFeatureRow(icon: "link",        text: "Connected thought history")
+            }
+            .padding(NeurolineMemoryOS.Spacing.lg)
+            .background(NeurolineMemoryOS.Colors.neuralViolet.opacity(0.05))
+            .overlay(
+                RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.lg, style: .continuous)
+                    .strokeBorder(NeurolineMemoryOS.Colors.neuralViolet.opacity(0.12), lineWidth: 1)
+            )
+            .clipShape(RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.lg, style: .continuous))
+
+            Button(action: onUpgrade) {
+                Text("Unlock Pro Recall")
+                    .font(NeurolineMemoryOS.Typography.bodyMedium())
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 14)
+                    .background(NeurolineMemoryOS.Gradients.memoryOrb)
+                    .clipShape(RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.lg, style: .continuous))
+            }
+            .buttonStyle(MemoryButtonStyle())
+        }
+        .padding(NeurolineMemoryOS.Spacing.xl)
+        .frame(maxWidth: .infinity)
+        .background(
+            ZStack {
+                RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.xl, style: .continuous)
+                    .fill(NeurolineMemoryOS.Gradients.glassShimmer)
+                RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.xl, style: .continuous)
+                    .strokeBorder(NeurolineMemoryOS.Colors.borderSubtle, lineWidth: 1)
+            }
+        )
+        .shadow(
+            color: NeurolineMemoryOS.Elevation.card().0,
+            radius: NeurolineMemoryOS.Elevation.card().1,
+            x: 0,
+            y: NeurolineMemoryOS.Elevation.card().3
+        )
+    }
+}
+
+private struct RecallProFeatureRow: View {
+    let icon: String
+    let text: String
+
+    var body: some View {
+        HStack(spacing: NeurolineMemoryOS.Spacing.sm) {
+            Image(systemName: icon)
+                .font(.neurolineRounded(12, weight: .semibold))
+                .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet)
+                .frame(width: 20)
+            Text(text)
+                .font(NeurolineMemoryOS.Typography.caption())
+                .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
+            Spacer()
+        }
+    }
+}
+
+// MARK: - Pro Upgrade Nudge (post-recall, free users)
+
+private struct ProUpgradeNudge: View {
+    let onUpgrade: () -> Void
+
+    var body: some View {
+        HStack(spacing: NeurolineMemoryOS.Spacing.md) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Pro: Unlimited memory recall")
+                    .font(NeurolineMemoryOS.Typography.bodyMedium())
+                    .foregroundStyle(NeurolineMemoryOS.Colors.textPrimary)
+                Text("Access your full memory layer, anytime.")
+                    .font(NeurolineMemoryOS.Typography.caption())
+                    .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
+            }
+            Spacer()
+            Button(action: onUpgrade) {
+                Text("Unlock")
+                    .font(NeurolineMemoryOS.Typography.caption())
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(NeurolineMemoryOS.Colors.neuralViolet)
+                    .clipShape(Capsule())
+            }
+            .buttonStyle(MemoryButtonStyle())
+        }
+        .padding(NeurolineMemoryOS.Spacing.lg)
+        .frame(maxWidth: .infinity)
+        .background(
+            ZStack {
+                RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.lg, style: .continuous)
+                    .fill(NeurolineMemoryOS.Colors.neuralViolet.opacity(0.05))
+                RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.lg, style: .continuous)
+                    .strokeBorder(NeurolineMemoryOS.Colors.neuralViolet.opacity(0.15), lineWidth: 1)
+            }
+        )
+    }
+}
+
+// MARK: - Public back-compat types
+// These keep build compatibility if any other file references them.
+
+struct MemorySuggestionChip: View {
+    let title: String
+    var body: some View {
+        Text(title)
+            .font(NeurolineMemoryOS.Typography.caption())
+            .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .background(NeurolineMemoryOS.Colors.neuralViolet.opacity(0.10))
+            .overlay(
+                RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.pill, style: .continuous)
+                    .strokeBorder(NeurolineMemoryOS.Colors.neuralViolet.opacity(0.20), lineWidth: 1)
+            )
+            .clipShape(Capsule())
+    }
+}
 
 struct MemoryFragmentCard: View {
     let content: String
@@ -628,37 +1030,30 @@ struct MemoryFragmentCard: View {
     let tags: [String]
     let score: Float
     let quality: RecallMatchQuality
-    
+
     var body: some View {
         VStack(alignment: .leading, spacing: NeurolineMemoryOS.Spacing.sm) {
-            // Memory content
             HStack(alignment: .top, spacing: NeurolineMemoryOS.Spacing.sm) {
-                // Connection indicator
                 Circle()
-                    .fill(indicatorColor)
+                    .fill(quality == .strong
+                        ? NeurolineMemoryOS.Colors.neuralViolet
+                        : NeurolineMemoryOS.Colors.memoryBlue.opacity(0.6))
                     .frame(width: 8, height: 8)
                     .padding(.top, 6)
-                
                 Text(content)
                     .font(NeurolineMemoryOS.Typography.body())
                     .foregroundStyle(NeurolineMemoryOS.Colors.textPrimary)
                     .lineSpacing(3)
             }
-            
-            // Metadata
             HStack(spacing: NeurolineMemoryOS.Spacing.sm) {
-                // Timestamp
                 Text(timestamp)
                     .font(NeurolineMemoryOS.Typography.micro())
                     .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
-                
-                // Tags
                 if let firstTag = tags.first {
                     Text("#\(firstTag)")
                         .font(NeurolineMemoryOS.Typography.micro())
-                        .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet.opacity(0.7))
+                        .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet.opacity(0.70))
                 }
-                
                 #if DEBUG
                 Spacer()
                 Text(String(format: "%.2f", score))
@@ -677,36 +1072,12 @@ struct MemoryFragmentCard: View {
         )
         .overlay(
             RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.md, style: .continuous)
-                .strokeBorder(borderColor, lineWidth: 1)
+                .strokeBorder(
+                    quality == .strong
+                        ? NeurolineMemoryOS.Colors.border
+                        : NeurolineMemoryOS.Colors.borderSubtle,
+                    lineWidth: 1
+                )
         )
-    }
-    
-    private var indicatorColor: Color {
-        quality == .strong
-            ? NeurolineMemoryOS.Colors.neuralViolet
-            : NeurolineMemoryOS.Colors.memoryBlue.opacity(0.6)
-    }
-    
-    private var borderColor: Color {
-        quality == .strong
-            ? NeurolineMemoryOS.Colors.border
-            : NeurolineMemoryOS.Colors.borderSubtle
-    }
-}
-
-// MARK: - View Extensions
-
-extension SemanticRecallMemoryOS {
-    // Animate pulse on appear
-    func startPulseAnimation() {
-        guard !reduceMotion else { return }
-        
-        withAnimation(
-            .easeInOut(duration: 2.0)
-            .repeatForever(autoreverses: true)
-        ) {
-            pulseScale = 1.2
-            pulseOpacity = 0.2
-        }
     }
 }
