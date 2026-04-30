@@ -3,7 +3,6 @@
     <device id="retina6_12" orientation="portrait" appearance="light"/>
     <dependencies>
         <plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="24093"/>
-        <capability name="Named colors" minToolsVersion="9.0"/>
         <capability name="Safe area layout guides" minToolsVersion="9.0"/>
         <capability name="documents saved in the Xcode 8 format" minToolsVersion="8.0"/>
     </dependencies>
@@ -18,12 +17,12 @@
                             <label opaque="NO" userInteractionEnabled="NO" contentMode="left" text="Neuroline" textAlignment="center" lineBreakMode="middleTruncation" baselineAdjustment="alignBaselines" adjustsFontSizeToFit="NO" translatesAutoresizingMaskIntoConstraints="NO" id="LS-LABEL-0001">
                                 <rect key="frame" x="96.5" y="376" width="200" height="48"/>
                                 <fontDescription key="fontDescription" type="system" pointSize="40" weight="semibold"/>
-                                <color key="textColor" name="LaunchWordmark"/>
+                                <color key="textColor" red="0.28627450980000001" green="0.21568627450000001" blue="0.57254901960000005" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
                                 <nil key="highlightedColor"/>
                             </label>
                         </subviews>
                         <viewLayoutGuide key="safeArea" id="LS-SAFE-0001"/>
-                        <color key="backgroundColor" name="LaunchBackground"/>
+                        <color key="backgroundColor" red="0.96862745100000005" green="0.96078431370000005" blue="1" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
                         <constraints>
                             <constraint firstItem="LS-LABEL-0001" firstAttribute="centerX" secondItem="LS-VIEW-0001" secondAttribute="centerX" id="LS-C-0001"/>
                             <constraint firstItem="LS-LABEL-0001" firstAttribute="centerY" secondItem="LS-VIEW-0001" secondAttribute="centerY" constant="-48" id="LS-C-0002"/>

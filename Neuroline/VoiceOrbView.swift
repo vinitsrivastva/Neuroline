@@ -109,75 +109,40 @@ struct VoiceOrbView: View {
     private var gradientColors: [Color] {
         switch state {
         case .idle, .preparing:
-            return [
-                NeurolineTheme.Colors.primary.opacity(0.3),
-                NeurolineTheme.Colors.accent.opacity(0.2)
-            ]
+            return [NeurolineMemoryOS.Colors.neuralViolet.opacity(0.30), NeurolineMemoryOS.Colors.memoryBlue.opacity(0.20)]
         case .listening:
-            return [
-                NeurolineTheme.Colors.primary.opacity(0.5),
-                NeurolineTheme.Colors.accentCyan.opacity(0.4)
-            ]
+            return [NeurolineMemoryOS.Colors.neuralViolet.opacity(0.50), NeurolineMemoryOS.Colors.memoryBlue.opacity(0.40)]
         case .processing:
-            return [
-                NeurolineTheme.Colors.accentGlow.opacity(0.4),
-                NeurolineTheme.Colors.primary.opacity(0.3)
-            ]
+            return [NeurolineMemoryOS.Colors.cognitiveGlow.opacity(0.40), NeurolineMemoryOS.Colors.neuralViolet.opacity(0.30)]
         case .success:
-            return [
-                Color.green.opacity(0.4),
-                NeurolineTheme.Colors.accentCyan.opacity(0.3)
-            ]
+            return [Color.green.opacity(0.40), NeurolineMemoryOS.Colors.memoryBlue.opacity(0.30)]
         case .error:
-            return [
-                Color.red.opacity(0.3),
-                Color.orange.opacity(0.2)
-            ]
+            return [Color.red.opacity(0.30), Color.orange.opacity(0.20)]
         }
     }
-    
+
     private var coreGradientColors: [Color] {
         switch state {
         case .idle, .preparing:
-            return [
-                NeurolineTheme.Colors.primary.opacity(0.85),
-                NeurolineTheme.Colors.accent
-            ]
+            return [NeurolineMemoryOS.Colors.neuralViolet, NeurolineMemoryOS.Colors.cognitiveGlow.opacity(0.85)]
         case .listening:
-            return [
-                NeurolineTheme.Colors.primary,
-                NeurolineTheme.Colors.accentCyan
-            ]
+            return [NeurolineMemoryOS.Colors.neuralViolet, NeurolineMemoryOS.Colors.memoryBlue]
         case .processing:
-            return [
-                NeurolineTheme.Colors.accentGlow.opacity(0.9),
-                NeurolineTheme.Colors.primary
-            ]
+            return [NeurolineMemoryOS.Colors.cognitiveGlow, NeurolineMemoryOS.Colors.neuralViolet]
         case .success:
-            return [
-                Color(red: 52/255, green: 199/255, blue: 89/255),
-                Color(red: 48/255, green: 176/255, blue: 199/255)
-            ]
+            return [Color(red: 52/255, green: 199/255, blue: 89/255), Color(red: 48/255, green: 176/255, blue: 199/255)]
         case .error:
-            return [
-                Color(red: 255/255, green: 69/255, blue: 58/255).opacity(0.8),
-                Color(red: 255/255, green: 149/255, blue: 0/255).opacity(0.7)
-            ]
+            return [Color(red: 255/255, green: 69/255, blue: 58/255).opacity(0.8), Color(red: 255/255, green: 149/255, blue: 0/255).opacity(0.7)]
         }
     }
-    
+
     private var shadowColor: Color {
         switch state {
-        case .idle, .preparing:
-            return NeurolineTheme.Colors.primary.opacity(0.3)
-        case .listening:
-            return NeurolineTheme.Colors.accentCyan.opacity(0.4)
-        case .processing:
-            return NeurolineTheme.Colors.accentGlow.opacity(0.35)
-        case .success:
-            return Color.green.opacity(0.3)
-        case .error:
-            return Color.red.opacity(0.25)
+        case .idle, .preparing: return NeurolineMemoryOS.Colors.neuralViolet.opacity(0.30)
+        case .listening:        return NeurolineMemoryOS.Colors.memoryBlue.opacity(0.40)
+        case .processing:       return NeurolineMemoryOS.Colors.cognitiveGlow.opacity(0.35)
+        case .success:          return Color.green.opacity(0.30)
+        case .error:            return Color.red.opacity(0.25)
         }
     }
     
