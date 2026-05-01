@@ -34,6 +34,10 @@ final class TypedThoughtCaptureViewModel: ObservableObject {
         defer { isSaving = false }
 
         do {
+            #if DEBUG
+            print("save tapped main_thread=\(Thread.isMainThread)")
+            print("DB save started main_thread=\(Thread.isMainThread)")
+            #endif
             let content = trimmedText
             let savedThought = try await thoughtRepository.createThought(
                 content: content,
@@ -44,12 +48,17 @@ final class TypedThoughtCaptureViewModel: ObservableObject {
                 voiceNote: nil
             )
             #if DEBUG
+            print("DB save completed thoughtId=\(savedThought.id) main_thread=\(Thread.isMainThread)")
             print("Saved thought id=\(savedThought.id) source=\(savedThought.source.rawValue) type=\(savedThought.type.rawValue) tags=\(savedThought.tags.joined(separator: ",")) createdAt=\(savedThought.createdAt.timeIntervalSince1970)")
             #endif
-            Task.detached(priority: .utility) { [thoughtEnrichmentEngine] in
-                await thoughtEnrichmentEngine.enrichThought(savedThought)
-            }
-            NotificationCenter.default.post(name: .thoughtsDidChange, object: nil)
+
+            thoughtEnrichmentEngine.scheduleBackgroundMemoryProcessing(thoughtId: savedThought.id)
+
+            NotificationCenter.default.post(
+                name: .thoughtsDidChange,
+                object: nil,
+                userInfo: [ThoughtListReloadNotificationKey.lightweight: true]
+            )
             text = ""
             return true
         } catch {

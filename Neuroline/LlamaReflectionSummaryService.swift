@@ -38,55 +38,43 @@ final class LlamaReflectionSummaryService: ReflectionSummaryService {
             repeatedWords: repeatedWords
         )
         let prompt = """
-        You write one reflection insight for a private memory app.
-        Use only the memories below.
-        Return only valid JSON.
-        No markdown.
-        No explanation outside JSON.
-        Do not diagnose.
-        Do not give advice.
-        Do not use therapy language.
-        Do not invent facts.
-        Do not mention AI, model, embeddings, or scores.
-        Avoid generic titles like "Family is on your mind" and "A connected thread" when evidence is specific.
+        You summarize one gentle reflection insight for a private offline memory notebook.
+        Use only the evidence memories below — do not invent details.
+        Return one JSON object and nothing outside it: no Markdown, code fences, or commentary before/after.
 
-        Write:
-        - a short title under 8 words
-        - a calm summary under 28 words
-        - a user-facing insight type
+        Output shape (conceptual — write your own real words, never copy instructional text):
+        - title — max 8 words, specific to the memories
+        - summary — ONE sentence, max about 28 words, calm descriptive tone (not advice, not judgment)
+        - typeLabel — one label from this fixed list ONLY:
+          Recurring pattern | Connected thread | Unfinished loop | Top theme | Gentle signal
 
-        Allowed typeLabel values:
-        - Recurring pattern
-        - Connected thread
-        - Unfinished loop
-        - Top theme
-        - Gentle signal
+        Do not repeat these instructions verbatim in any field.
+        Do not diagnose, moralize, or say "you should".
+        Do not mention embeddings, vectors, clustering, scoring, AI, or models.
 
-        Return exactly:
-        {"title":"short specific title","summary":"one calm grounded sentence","typeLabel":"Recurring pattern"}
+        Prefer concrete wording over placeholders.
 
-        Rules:
-        - Use the theme hints and evidence.
-        - Be specific.
-        - Do not use ellipses.
-        - Do not use technical words.
+        \(themeHints.isEmpty ? "" : "Themes to lean on:\n\(themeHints.joined(separator: ", "))\n")
 
-        Theme hints:
-        \(themeHints.joined(separator: ", "))
-
-        Draft title:
+        Starter draft title (editable):
         \(draftTitle)
 
-        Draft summary:
+        Starter draft summary (editable):
         \(draftSummary)
 
-        Evidence:
+        Memories:
         \(evidence)
 
-        JSON:
+        JSON object:
         """
 
         #if DEBUG
+        let genEngineLabel = ReflectionPipelineDebugLogging.reflectionGenerationEngineLabel(modelIdentifier: generationService.modelIdentifier)
+        print("[Reflection] Reflection refine attempt type=\(type.rawValue)")
+        print("[Reflection] Reflection evidence thought count: \(evidenceThoughts.count)")
+        print("[Reflection] Reflection prompt character count: \(prompt.count)")
+        print("[Reflection] Reflection generation raw model identifier (DEBUG): \(generationService.modelIdentifier)")
+        print("[Reflection] Reflection generation engine: \(genEngineLabel)")
         print("🪞 Reflection refine attempt type=\(type.rawValue)")
         print("🪞 Reflection evidence thought count: \(evidenceThoughts.count)")
         print("🪞 Reflection prompt character count: \(prompt.count)")
@@ -95,6 +83,7 @@ final class LlamaReflectionSummaryService: ReflectionSummaryService {
 
         do {
             #if DEBUG
+            print("[Reflection] Reflection generation attempted: true")
             print("🪞 Reflection generation attempted: true")
             #endif
             try await generationService.prepare()
@@ -104,11 +93,11 @@ final class LlamaReflectionSummaryService: ReflectionSummaryService {
                 temperature: 0.2
             )
             #if DEBUG
+            let previewNorm = ReflectionPipelineDebugLogging.safePreview(response, maxLength: 120)
+            print("[Reflection] Reflection generation output length: \(response.count)")
+            print("[Reflection] Reflection raw output preview: \(previewNorm)")
             print("🪞 Reflection generation output length: \(response.count)")
-            let preview = response
-                .replacingOccurrences(of: "\n", with: " ")
-                .prefix(300)
-            print("🪞 Reflection raw output preview: \(preview)")
+            print("🪞 Reflection raw output preview: \(ReflectionPipelineDebugLogging.safePreview(response, maxLength: 120))")
             #endif
             if let parsed = try await parseOrRepair(
                 raw: response,
@@ -120,6 +109,9 @@ final class LlamaReflectionSummaryService: ReflectionSummaryService {
             ) {
                 #if DEBUG
                 let usedLlama = parsed.engine == .llamaLocal
+                print("[Reflection] Reflection generation succeeded: \(usedLlama) (accepted model JSON)")
+                print("[Reflection] Reflection fallback used: \(!usedLlama)")
+                print("[Reflection] Reflection summary engine resolved: \(parsed.engine.rawValue)")
                 print("🪞 Reflection summary engine: \(parsed.engine.rawValue)")
                 print("🪞 Reflection SmolLM2 used: \(usedLlama)")
                 print("🪞 Reflection fallback used: \(!usedLlama)")
@@ -127,6 +119,9 @@ final class LlamaReflectionSummaryService: ReflectionSummaryService {
                 return parsed
             }
             #if DEBUG
+            print("[Reflection] Reflection fallback reason: parseOrRepair exhausted without accepting model JSON")
+            print("[Reflection] Reflection fallback used (after generate): true")
+            print("[Reflection] Reflection summary engine handing off to: rule-based refinement")
             print("🪞 Reflection fallback reason: JSON parse failed")
             print("🪞 Reflection summary engine: rule-based")
             print("🪞 Reflection SmolLM2 used: false")
@@ -135,6 +130,10 @@ final class LlamaReflectionSummaryService: ReflectionSummaryService {
             return try await fallback.refineInsight(type: type, draftTitle: draftTitle, draftSummary: draftSummary, evidenceThoughts: evidenceThoughts)
         } catch {
             #if DEBUG
+            print("[Reflection] Reflection generation attempted: true")
+            print("[Reflection] Reflection fallback reason: \(fallbackReason(from: error))")
+            print("[Reflection] Reflection fallback used: true")
+            print("[Reflection] Reflection summary engine handing off to: rule-based refinement")
             print("🪞 Reflection generation attempted: true")
             print("🪞 Reflection fallback reason: \(fallbackReason(from: error))")
             print("🪞 Reflection summary engine: rule-based")
@@ -188,6 +187,7 @@ final class LlamaReflectionSummaryService: ReflectionSummaryService {
         let repairedAttempt = parse(repaired, type: type, theme: theme)
         if let parsed = repairedAttempt.result {
             #if DEBUG
+            print("[Reflection] Reflection JSON repair succeeded: true")
             print("🪞 Reflection JSON repair succeeded")
             #endif
             return parsed
@@ -195,6 +195,8 @@ final class LlamaReflectionSummaryService: ReflectionSummaryService {
 
         #if DEBUG
         let reason = (repairedAttempt.failure ?? firstAttempt.failure)?.rawValue ?? ParseFailure.parseFailed.rawValue
+        print("[Reflection] Reflection JSON repair succeeded: false")
+        print("[Reflection] Reflection fallback reason (repair phase): \(reason)")
         print("🪞 Reflection fallback reason: \(reason)")
         print("🪞 Reflection detected theme: \(theme.rawValue)")
         print("🪞 Reflection final title: \(draftTitle)")
@@ -206,6 +208,11 @@ final class LlamaReflectionSummaryService: ReflectionSummaryService {
             draftSummary: draftSummary,
             evidenceThoughts: evidenceThoughts
         )
+        #if DEBUG
+        print("[Reflection] Reflection fallback card created (parse repair path): rule-based-engine")
+        print("[Reflection] Reflection fallback title: \(fallbackDraft.title)")
+        print("[Reflection] Reflection fallback summary preview: \(ReflectionPipelineDebugLogging.safePreview(fallbackDraft.summary, maxLength: 100))")
+        #endif
         return fallbackDraft
     }
 
@@ -225,6 +232,9 @@ final class LlamaReflectionSummaryService: ReflectionSummaryService {
     private func parse(_ raw: String, type: MemoryInsightType, theme: ReflectionTheme) -> ParseAttempt {
         guard let extracted = LLMJSONExtractor.extractJSONObject(from: raw) else {
             #if DEBUG
+            print("[Reflection] Reflection JSON extraction success: false")
+            print("[Reflection] Reflection JSON parse success: false")
+            print("[Reflection] Reflection validation success: false")
             print("🪞 Reflection JSON extraction success: false")
             print("🪞 Reflection JSON parse success: false")
             print("🪞 Reflection validation success: false")
@@ -232,35 +242,64 @@ final class LlamaReflectionSummaryService: ReflectionSummaryService {
             return .failure(.extractionFailed)
         }
         #if DEBUG
+        print("[Reflection] Reflection JSON extraction success: true")
         print("🪞 Reflection JSON extraction success: true")
         #endif
-        guard let data = extracted.data(using: .utf8),
-              let decoded = try? JSONDecoder().decode(ReflectionSummaryResponse.self, from: data) else {
+        guard let data = extracted.data(using: .utf8) else {
             #if DEBUG
+            print("[Reflection] Reflection JSON parse success: false (utf8 data)")
             print("🪞 Reflection JSON parse success: false")
-            print("🪞 Reflection validation success: false")
             #endif
             return .failure(.parseFailed)
         }
-        let finalTitle = ReflectionInsightValidator.cleanTitle(decoded.title)
-        let finalSummary = ReflectionInsightValidator.cleanSummary(decoded.summary)
-        #if DEBUG
-        print("🪞 Reflection JSON parse success: true")
-        #endif
-        let titleValid = ReflectionInsightValidator.isValidTitle(finalTitle, summary: finalSummary, type: type) && finalTitle.split(separator: " ").count <= 8
-        let summaryValid = ReflectionInsightValidator.isValidSummary(finalSummary, type: type) && finalSummary.split(separator: " ").count <= 28
-        let titleIsGeneric = ReflectionInsightValidator.isOverlyGenericTitle(finalTitle)
-        let qualityValid = titleValid && summaryValid && !titleIsGeneric
-        #if DEBUG
-        print("🪞 Reflection validation success: \(qualityValid)")
-        print("🪞 Reflection quality validation success: \(qualityValid)")
-        #endif
-        guard qualityValid else {
+
+        let payload = decodedReflectionPayload(from: data)
+            ?? decodedReflectionPayloadFromFlexibleDictionary(from: data)
+        guard let payload else {
             #if DEBUG
-            print("🪞 Reflection fallback reason: validation failed")
+            print("[Reflection] Reflection JSON parse success: false (decoder+fallback)")
+            print("🪞 Reflection JSON parse success: false")
+            #endif
+            return .failure(.parseFailed)
+        }
+
+        guard !ReflectionInsightValidator.looksLikePromptEcho(payload.title),
+              !ReflectionInsightValidator.looksLikePromptEcho(payload.summary) else {
+            #if DEBUG
+            print("[Reflection] Reflection JSON parse success: false (prompt echo rejection)")
             #endif
             return .failure(.validationFailed)
         }
+
+        let finalTitle = ReflectionInsightValidator.cleanTitle(payload.title)
+        let finalSummary = ReflectionInsightValidator.cleanSummary(payload.summary)
+        #if DEBUG
+        print("[Reflection] Reflection JSON parse success: true")
+        print("🪞 Reflection JSON parse success: true")
+        #endif
+        let normalizedTypeLabelNote = normalizeTypeLabel(payload.typeLabel ?? "")
+        #if DEBUG
+        print("[Reflection] Reflection typeLabel decoded: \(normalizedTypeLabelNote ?? "nil")")
+        #endif
+
+        guard finalTitle.split(separator: " ").count <= 8,
+              finalSummary.split(separator: " ").count <= 28 else {
+            #if DEBUG
+            print("[Reflection] Reflection fallback reason (parse path): length guard failed")
+            #endif
+            return .failure(.validationFailed)
+        }
+
+        guard ReflectionInsightValidator.isValidTitle(finalTitle, summary: finalSummary, type: type),
+              ReflectionInsightValidator.isValidSummary(finalSummary, type: type) else {
+            #if DEBUG
+            print("[Reflection] Reflection fallback reason (parse path): validator rejection")
+            #endif
+            return .failure(.validationFailed)
+        }
+        #if DEBUG
+        print("[Reflection] Reflection validation success: true")
+        #endif
         #if DEBUG
         print("🪞 Reflection detected theme: \(theme.rawValue)")
         print("🪞 Reflection final title: \(finalTitle)")
@@ -298,25 +337,38 @@ final class LlamaReflectionSummaryService: ReflectionSummaryService {
         draftSummary: String,
         evidenceThoughts: [Thought]
     ) -> MemoryInsightDraft {
+        let primary = ReflectionTitleBuilder.evidenceAwareFallbackDraft(
+            type: type,
+            draftTitle: draftTitle,
+            draftSummary: draftSummary,
+            evidenceThoughts: evidenceThoughts
+        )
+
         let tags = evidenceThoughts.flatMap(\.tags).map { $0.lowercased() }
-        let repeatedWords = repeatedWords(in: evidenceThoughts)
+        let repeats = repeatedWords(in: evidenceThoughts)
         let theme = ReflectionThemeResolver.resolveTheme(
             evidenceThoughts: evidenceThoughts,
             tags: tags,
-            repeatedWords: repeatedWords
+            repeatedWords: repeats
         )
-        let fallback = ReflectionTitleBuilder.fallbackForTheme(theme)
-        let fallbackSummaryValid = ReflectionInsightValidator.isValidSummary(fallback.summary, type: type)
-        let fallbackTitleValid = ReflectionInsightValidator.isValidTitle(fallback.title, summary: fallback.summary, type: type)
-        if fallbackTitleValid && fallbackSummaryValid {
+        let themeFallback = ReflectionTitleBuilder.fallbackForTheme(theme)
+        let candidates: [(String, String)] = [
+            primary,
+            (themeFallback.title, themeFallback.summary)
+        ]
+
+        for (titleCandidate, summaryCandidate) in candidates {
+            guard ReflectionInsightValidator.isValidTitle(titleCandidate, summary: summaryCandidate, type: type),
+                  ReflectionInsightValidator.isValidSummary(summaryCandidate, type: type) else {
+                continue
+            }
             #if DEBUG
-            print("🪞 Reflection quality fallback reason: model output too generic")
-            print("🪞 Reflection detected theme: \(theme.rawValue)")
-            print("🪞 Reflection final title: \(fallback.title)")
-            print("🪞 Reflection final summary preview: \(String(fallback.summary.prefix(120)))")
+            print("🪞 Reflection detected theme fallback: \(theme.rawValue)")
+            print("🪞 Reflection fallback title adopted: \(titleCandidate)")
             #endif
-            return MemoryInsightDraft(title: fallback.title, summary: fallback.summary, engine: .ruleBased)
+            return MemoryInsightDraft(title: titleCandidate, summary: summaryCandidate, engine: .ruleBased)
         }
+
         let snippets = evidenceThoughts.map { thought in
             thought.content
                 .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -326,16 +378,76 @@ final class LlamaReflectionSummaryService: ReflectionSummaryService {
         }
         let dynamicTitle = ReflectionTitleBuilder.dynamicTitleFromSignals(
             tags: tags,
-            repeatedWords: repeatedWords,
+            repeatedWords: repeats,
             evidenceCount: evidenceThoughts.count
         )
         let dynamicSummary = ReflectionTitleBuilder.dynamicSummaryFromSignals(
             tags: tags,
-            repeatedWords: repeatedWords,
+            repeatedWords: repeats,
             snippets: snippets,
             evidenceCount: evidenceThoughts.count
         )
         return MemoryInsightDraft(title: dynamicTitle, summary: dynamicSummary, engine: .ruleBased)
+    }
+
+    /// Primary decode path mirroring ReflectionSummaryResponse, then forgiving dictionary lookups.
+    private func decodedReflectionPayload(from data: Data) -> (title: String, summary: String, typeLabel: String?)? {
+        if let decoded = try? JSONDecoder().decode(ReflectionSummaryResponse.self, from: data) {
+            return (decoded.title, decoded.summary, decoded.typeLabel)
+        }
+        return nil
+    }
+
+    private func decodedReflectionPayloadFromFlexibleDictionary(from data: Data) -> (title: String, summary: String, typeLabel: String?)? {
+        guard let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        guard let title = firstNonEmpty(dict, keys: ["title", "Title", "headline"]),
+              let summary = firstNonEmpty(dict, keys: ["summary", "Summary", "body", "overview"]) else {
+            return nil
+        }
+        let rawType = dict["typeLabel"] as? String
+            ?? dict["type_label"] as? String
+            ?? dict["TypeLabel"] as? String
+            ?? dict["kind"] as? String
+            ?? dict["theme"] as? String
+        return (title.trimmingCharacters(in: .whitespacesAndNewlines),
+                summary.trimmingCharacters(in: .whitespacesAndNewlines),
+                rawType?.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    private func firstNonEmpty(_ dict: [String: Any], keys: [String]) -> String? {
+        for key in keys {
+            guard let any = dict[key] else { continue }
+            let trimmed: String
+            switch any {
+            case let raw as String:
+                trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            case let num as NSNumber:
+                trimmed = num.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            default:
+                continue
+            }
+            if !trimmed.isEmpty { return trimmed }
+        }
+        return nil
+    }
+
+    private func normalizeTypeLabel(_ raw: String) -> String? {
+        guard !raw.isEmpty else { return nil }
+        let lowered = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        switch lowered {
+        case "recurring pattern", "pattern":
+            return "Recurring pattern"
+        case "connected thread", "thread":
+            return "Connected thread"
+        case "unfinished loop", "loop":
+            return "Unfinished loop"
+        case "top theme", "theme":
+            return "Top theme"
+        case "gentle signal", "gentle reminder":
+            return "Gentle signal"
+        default:
+            return raw
+        }
     }
 
     private func fallbackReason(from error: Error) -> String {

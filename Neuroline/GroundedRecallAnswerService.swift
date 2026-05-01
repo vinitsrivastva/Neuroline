@@ -5,6 +5,9 @@ protocol GroundedRecallAnswerService {
         query: String,
         memories: [VectorSearchResult]
     ) async throws -> GroundedRecallAnswer
+
+    /// Synchronous, purely evidence-derived answer when generation or validation fails. Never a vague generic template.
+    func evidenceBackedAnswer(query: String, memories: [VectorSearchResult], fallbackReason: String) -> GroundedRecallAnswer
 }
 
 struct GroundedRecallAnswer {
@@ -17,8 +20,62 @@ final class LocalGroundedRecallAnswerService: GroundedRecallAnswerService {
     private let generationService: LocalGenerationService
     private let minAnswerLength = 12
 
+    private static let evidenceTagIgnore: Set<String> = [
+        "thought", "reflection", "reminder", "idea", "decision", "intention",
+        "note", "misc", "random"
+    ]
+
+    private static let bannedGenericAnswerSubstrings: [String] = [
+        "a few recent memories point toward",
+        "from your saved memories",
+        "a few related memories seem connected",
+        "you have been thinking about thought",
+        "this is connected to your memories",
+        "a connected thread",
+        "family is on your mind",
+        "rest keeps returning",
+        "several linked memories circle",
+        "your recent memories connect around reflection",
+        "you seem to be thinking about things",
+        "this may be important",
+        "linked memories circle around thought",
+        "memories circle around thought",
+        "this insight",
+        "based on the evidence",
+    ]
+
+    private static let bannedTechnicalSubstrings: [String] = [
+        "embedding", "vector", "llama", "smollm", "bge", "gguf", "cosine", "tokenizer"
+    ]
+
     init(generationService: LocalGenerationService) {
         self.generationService = generationService
+    }
+
+    func evidenceBackedAnswer(query: String, memories: [VectorSearchResult], fallbackReason: String) -> GroundedRecallAnswer {
+        let top = Array(memories.prefix(3))
+        guard !top.isEmpty else {
+            #if DEBUG
+            print("[Recall] Recall fallback used: true")
+            print("[Recall] Recall fallback reason: \(fallbackReason)_no_memories")
+            print("[Recall] Recall final answer preview: I couldn’t find enough related memories yet.")
+            #endif
+            return GroundedRecallAnswer(
+                answer: "I couldn’t find enough related memories yet.",
+                engine: .ruleBased,
+                usedThoughtIds: []
+            )
+        }
+        let text = composeQueryAwareEvidenceFallback(query: query, memories: top)
+        let usedIds = top.map(\.thought.id)
+        #if DEBUG
+        print("[Recall] Recall generation accepted: false")
+        print("[Recall] Recall fallback used: true")
+        print("[Recall] Recall fallback reason: \(fallbackReason)")
+        print("[Recall] Recall final answer preview: \(ReflectionPipelineDebugLogging.safePreview(text, maxLength: 160))")
+        logRecallGrounding(answer: text, query: query, memories: top, phase: "evidence_fallback")
+        #endif
+        return GroundedRecallAnswer(answer: text, engine: .ruleBased, usedThoughtIds: usedIds)
     }
 
     func generateAnswer(
@@ -26,6 +83,14 @@ final class LocalGroundedRecallAnswerService: GroundedRecallAnswerService {
         memories: [VectorSearchResult]
     ) async throws -> GroundedRecallAnswer {
         guard !memories.isEmpty else {
+            #if DEBUG
+            print("[Recall] Recall generation attempted: false")
+            print("[Recall] Recall generation accepted: false")
+            print("[Recall] Recall validation passed: false")
+            print("[Recall] Recall rejection reason: no_memories")
+            print("[Recall] Recall fallback used: false")
+            print("[Recall] Recall final answer preview: I couldn’t find enough related memories yet.")
+            #endif
             return GroundedRecallAnswer(
                 answer: "I couldn’t find enough related memories yet.",
                 engine: .ruleBased,
@@ -36,42 +101,46 @@ final class LocalGroundedRecallAnswerService: GroundedRecallAnswerService {
         let topMemories = Array(memories.prefix(5))
         let usedThoughtIds = topMemories.map { $0.thought.id }
 
+        let genLabel = ReflectionPipelineDebugLogging.reflectionGenerationEngineLabel(modelIdentifier: generationService.modelIdentifier)
+
         if generationService.modelIdentifier == "template-fallback" {
-            return GroundedRecallAnswer(
-                answer: templateAnswer(query: query, memories: topMemories),
-                engine: .ruleBased,
-                usedThoughtIds: usedThoughtIds
-            )
+            #if DEBUG
+            print("[Recall] Recall generation attempted: false")
+            print("[Recall] Recall generation accepted: false")
+            print("[Recall] Recall generation engine: \(genLabel)")
+            print("[Recall] Recall validation passed: false")
+            print("[Recall] Recall rejection reason: template_generation_only")
+            #endif
+            return evidenceBackedAnswer(query: query, memories: topMemories, fallbackReason: "no_local_generation_model")
         }
 
         let prompt = buildPrompt(query: query, memories: topMemories)
         #if DEBUG
-        let memoryPreview = topMemories
-            .prefix(2)
-            .map { short($0.thought.content, max: 80) }
-            .joined(separator: " | ")
-        print("🧠 Recall original query: \(short(query, max: 120))")
-        print("🧠 Recall generation engine: \(generationService.modelIdentifier)")
-        print("🧠 Recall retrieved memory count: \(topMemories.count)")
-        print("🧠 Recall generation attempted: true")
-        print("🧠 Recall memory preview: \(memoryPreview)")
-        print("🧠 Recall prompt characters: \(prompt.count)")
+        print("[Recall] Recall generation attempted: true")
+        print("[Recall] Recall generation engine: \(genLabel)")
+        print("[Recall] Recall prompt character count: \(prompt.count)")
         #endif
 
         do {
             try await generationService.prepare()
             let generated = try await generationService.generate(
                 prompt: prompt,
-                maxTokens: 80,
-                temperature: 0.1
+                maxTokens: 112,
+                temperature: 0.12
             )
             let cleaned = cleanGeneratedAnswer(generated)
             #if DEBUG
-            print("🧠 Recall raw generation preview: \(short(generated.trimmingCharacters(in: .whitespacesAndNewlines), max: 160))")
-            print("🧠 Recall cleaned answer preview: \(short(cleaned, max: 160))")
+            print("[Recall] Recall raw output preview: \(ReflectionPipelineDebugLogging.safePreview(generated.trimmingCharacters(in: .whitespacesAndNewlines), maxLength: 160))")
             #endif
 
-            if cleaned.isEmpty { throw LocalGenerationError.emptyOutput }
+            if cleaned.isEmpty {
+                #if DEBUG
+                print("[Recall] Recall validation passed: false")
+                print("[Recall] Recall generation accepted: false")
+                print("[Recall] Recall rejection reason: empty_output")
+                #endif
+                return evidenceBackedAnswer(query: query, memories: topMemories, fallbackReason: "empty_model_output")
+            }
 
             let validation = validateAnswer(
                 cleaned,
@@ -79,101 +148,245 @@ final class LocalGroundedRecallAnswerService: GroundedRecallAnswerService {
                 memories: topMemories
             )
             if !validation.isValid {
-                let fallback = templateAnswer(query: query, memories: topMemories)
                 #if DEBUG
-                print("🧠 Recall answer validation passed: false")
-                print("🧠 Recall rejection reason: \(validation.rejectionReason ?? "unknown")")
-                print("🧠 Recall fallback used: true")
-                print("🧠 Recall final answer preview: \(short(fallback, max: 160))")
+                print("[Recall] Recall validation passed: false")
+                print("[Recall] Recall generation accepted: false")
+                print("[Recall] Recall rejection reason: \(validation.rejectionReason ?? "unknown")")
                 #endif
-                return GroundedRecallAnswer(answer: fallback, engine: .templateFallback, usedThoughtIds: usedThoughtIds)
+                return evidenceBackedAnswer(query: query, memories: topMemories, fallbackReason: "validation_\(validation.rejectionReason ?? "unknown")")
+            }
+
+            let grounding = groundingCheck(cleaned, query: query, memories: topMemories)
+            #if DEBUG
+            print("[Recall] Recall grounding check passed: \(grounding.passed)")
+            if let w = grounding.warning {
+                print("[Recall] Recall grounding warning: \(w)")
+            }
+            #endif
+            if !grounding.passed {
+                #if DEBUG
+                print("[Recall] Recall validation passed: false")
+                print("[Recall] Recall generation accepted: false")
+                print("[Recall] Recall rejection reason: grounding_\(grounding.warning ?? "failed")")
+                #endif
+                return evidenceBackedAnswer(query: query, memories: topMemories, fallbackReason: "grounding_\(grounding.warning ?? "failed")")
             }
 
             let usedFallback = (generationService as? LocalGenerationRouterService)?.didUseFallbackOnLastGenerate == true
             let engine: LocalIntelligenceEngine = usedFallback ? .templateFallback : .llamaLocal
             #if DEBUG
-            print("🧠 Recall answer validation passed: true")
-            print("🧠 Recall generated answer length: \(cleaned.count)")
-            if usedFallback {
-                print("↩️ Recall answer engine: template-fallback")
-            } else {
-                print("✅ Recall answer engine: llama-local")
-            }
-            print("🧠 Recall fallback used: \(usedFallback)")
-            print("🧠 Recall final answer preview: \(short(cleaned, max: 160))")
+            print("[Recall] Recall validation passed: true")
+            print("[Recall] Recall generation accepted: true")
+            print("[Recall] Recall fallback used: \(usedFallback)")
+            print("[Recall] Recall final answer preview: \(ReflectionPipelineDebugLogging.safePreview(cleaned, maxLength: 160))")
             #endif
             return GroundedRecallAnswer(answer: cleaned, engine: engine, usedThoughtIds: usedThoughtIds)
         } catch {
-            let fallback = templateAnswer(query: query, memories: topMemories)
             #if DEBUG
-            print("🧠 Recall generation attempted: true")
-            print("🧠 Recall answer validation passed: false")
-            print("🧠 Recall rejection reason: generation_error")
-            print("🧠 Recall generation fallback: true error=\(error.localizedDescription)")
-            print("↩️ Recall answer engine: template-fallback")
-            print("🧠 Recall fallback used: true")
-            print("🧠 Recall final answer preview: \(short(fallback, max: 160))")
+            print("[Recall] Recall validation passed: false")
+            print("[Recall] Recall generation accepted: false")
+            print("[Recall] Recall rejection reason: generation_error")
+            print("[Recall] Recall generation error: \(error.localizedDescription)")
             #endif
-            return GroundedRecallAnswer(answer: fallback, engine: .templateFallback, usedThoughtIds: usedThoughtIds)
+            return evidenceBackedAnswer(query: query, memories: topMemories, fallbackReason: "generation_error")
         }
     }
 
-    private func templateAnswer(query: String, memories: [VectorSearchResult]) -> String {
-        let top = Array(memories.prefix(3))
+    private func composeQueryAwareEvidenceFallback(query: String, memories: [VectorSearchResult]) -> String {
+        let top = Array(memories.prefix(5))
         guard !top.isEmpty else {
             return "I couldn’t find enough related memories yet."
         }
 
-        let tags = top.flatMap { $0.thought.tags }.prefix(3).joined(separator: ", ")
-        if !tags.isEmpty, tags.count > 3 {
-            return "A few recent memories suggest themes around \(tags)."
+        let keys = Set(top.map { RecallEvidenceProcessor.normalizedContentKey($0.thought.content) })
+        if top.count >= 2, keys.count == 1 {
+            let excerpt = gentleLead(firstLine(from: top[0].thought.content))
+            return "You saved the same thought more than once: \(excerpt). It may be something you wanted to remember."
         }
 
-        let snippets = top.map { summarizeMemoryFragment($0.thought.content) }
-        if snippets.isEmpty {
-            return "I couldn’t find enough related memories yet."
-        }
+        let flavor = RecallEvidenceProcessor.queryFlavor(for: query)
 
-        if snippets.count == 1 {
-            return "A recent memory suggests \(snippets[0])."
-        }
+        switch flavor {
+        case .planToday:
+            if top.count == 1 {
+                let excerpt = gentleLead(firstLine(from: top[0].thought.content))
+                return "You saved one clear follow-up: \(excerpt). It appears in your recent memories, so it may be worth keeping visible."
+            }
+            let pieces = top.prefix(3).map { gentleLead(firstLine(from: $0.thought.content)) }
+            let body = joinClauses(pieces)
+            return "Your notes point to a few follow-ups: \(body)."
 
-        let lead = snippets[0]
-        let tail = snippets[1]
-        if snippets.count >= 3 {
-            return "A few recent memories suggest \(lead), \(tail), and \(snippets[2])."
+        case .broadThinking:
+            let themes = themeLabels(from: top, max: 3)
+            if themes.isEmpty {
+                let excerpt = gentleLead(firstLine(from: top[0].thought.content))
+                return "Lately you keep circling back to this: \(excerpt)."
+            }
+            if themes.count == 1 {
+                return "Your recent memories seem to circle around \(themes[0])."
+            }
+            if themes.count == 2 {
+                return "Your recent memories seem to circle around \(themes[0]) and \(themes[1])."
+            }
+            return "Your recent memories seem to circle around \(themes[0]), \(themes[1]), and \(themes[2])."
+
+        case .other:
+            if top.count == 1 {
+                return "Looking at what you saved, \(gentleLead(firstLine(from: top[0].thought.content))) stood out."
+            }
+            let themes = themeLabels(from: top, max: 4)
+            if themes.count >= 2 {
+                return "Across a few saves, \(themes.prefix(3).joined(separator: ", ")) kept resurfacing."
+            }
+            let a = gentleLead(firstLine(from: top[0].thought.content))
+            let b = gentleLead(firstLine(from: top[1].thought.content))
+            return "You touched on \(a), and separately \(b), in recent notes."
         }
-        return "A few recent memories suggest \(lead) and \(tail)."
     }
 
+    private func themeLabels(from memories: [VectorSearchResult], max: Int) -> [String] {
+        var seen = Set<String>()
+        var labels: [String] = []
+
+        outer: for m in memories {
+            for raw in m.thought.tags {
+                let n = raw.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+                guard n.count >= 2, !Self.evidenceTagIgnore.contains(n) else { continue }
+                if seen.insert(n).inserted {
+                    labels.append(n)
+                    if labels.count >= max { break outer }
+                }
+            }
+        }
+
+        guard labels.count < max else { return labels }
+
+        for m in memories {
+            let tokens = normalizedTokens(from: m.thought.content.lowercased()).filter { $0.count >= 5 }
+            for t in tokens {
+                if seen.insert(t).inserted {
+                    labels.append(String(t.prefix(28)))
+                    if labels.count >= max { return labels }
+                }
+            }
+        }
+        return labels
+    }
+
+    private func gentleLead(_ s: String) -> String {
+        let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let first = t.first else { return t }
+        return String(first).uppercased() + t.dropFirst()
+    }
+
+    private func firstLine(from content: String) -> String {
+        let flat = content
+            .replacingOccurrences(of: "\n", with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if let sentence = flat.split(whereSeparator: { ".!?".contains($0) }).first {
+            let s = String(sentence).trimmingCharacters(in: .whitespacesAndNewlines)
+            if !s.isEmpty { return short(s, max: 140) }
+        }
+        return short(flat, max: 140)
+    }
+
+    private func joinClauses(_ parts: [String]) -> String {
+        let trimmed = parts.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        guard !trimmed.isEmpty else { return "a few unfinished items from your saves" }
+        if trimmed.count == 1 { return trimmed[0] }
+        if trimmed.count == 2 { return "\(trimmed[0]) and \(trimmed[1])" }
+        let head = trimmed.dropLast().joined(separator: "; ")
+        return "\(head); and \(trimmed.last!)"
+    }
+
+    #if DEBUG
+    private func logRecallGrounding(
+        answer: String,
+        query: String,
+        memories: [VectorSearchResult],
+        phase: String
+    ) {
+        let g = groundingCheck(answer, query: query, memories: memories)
+        print("[Recall] Recall grounding check passed (\(phase)): \(g.passed)")
+        if let w = g.warning {
+            print("[Recall] Recall grounding warning (\(phase)): \(w)")
+        }
+    }
+    #endif
+
     private func buildPrompt(query: String, memories: [VectorSearchResult]) -> String {
-        let memoryLines = memories.enumerated().map { _, result in
-            let content = short(result.thought.content, max: 220)
-            return "- \(content)"
+        let numbered = memories.enumerated().map { idx, result in
+            let content = short(result.thought.content, max: 200)
+            return "\(idx + 1). \(content)"
         }.joined(separator: "\n")
 
         return """
-        Answer the question using only the memories below.
+        You answer using only these saved memories. Write in a calm, concise, personal tone—not like search results.
 
         Rules:
-        - Write 1 to 3 short sentences.
-        - Do not repeat yourself.
-        - Do not quote the memories.
-        - Do not write labels like "User:".
-        - Do not write labels like "Question:".
-        - Do not create a new question.
-        - Do not diagnose.
-        - Do not give medical advice.
-        - If the memories are not enough, say: "I couldn’t find enough related memories yet."
+        - Warm, conversational second person (“you”).
+        - Synthesize themes; never paste the same memory line twice or stutter repeats.
+        - Do not invent facts beyond what appears.
+        - Do not list raw memories like bullet points or quote verbatim blocks.
+        - If two memories say the same thing, summarize it once—optionally noting it echoed for you.
+        - If the question asks about plans/today/tomorrow/reminders, focus on actionable lines.
+        - If the question asks what you’ve been thinking lately or broadly, emphasize themes across memories.
+        - Avoid stock phrases (“the memories mention” over and over, “according to”).
+        - No labels such as Question, Answer, User, Neuroline, Retrieved memories.
+        - No markdown, bullets, hashtags, JSON, or code fences.
+        - Never mention embeddings, vectors, models, similarity, or scores.
+        - Keep under about 55 words. If memories are insufficient, reply exactly:
+        I couldn’t find enough related memories yet.
 
-        Question:
+        User question:
         \(query)
 
-        Memories:
-        \(memoryLines)
+        Relevant saved memories:
+        \(numbered)
 
-        Answer:
+        Write only the final answer (sentences).
         """
+    }
+
+    /// Lightweight overlap check; failures route to evidence-backed fallback (not user-visible errors).
+    private func groundingCheck(
+        _ answer: String,
+        query: String,
+        memories: [VectorSearchResult]
+    ) -> (passed: Bool, warning: String?) {
+        let lowered = answer.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        if containsBannedGenericRecall(lowered) {
+            return (false, "generic_answer")
+        }
+        let memoryBlob = memories
+            .map { "\($0.thought.content.lowercased()) \($0.thought.tags.joined(separator: " ").lowercased())" }
+            .joined(separator: " ")
+        let overlap = tokenOverlapScore(a: lowered, b: memoryBlob)
+        let substantiveMemory = Set(normalizedTokens(from: memoryBlob)).filter { $0.count >= 4 }
+        let answerToks = Set(normalizedTokens(from: lowered))
+        let substantiveHit = !substantiveMemory.intersection(answerToks).isEmpty
+
+        if overlap < 0.04 && !substantiveHit {
+            return (false, "weak_evidence_overlap")
+        }
+
+        let queryOverlap = tokenOverlapScore(a: lowered, b: query.lowercased())
+        if queryOverlap > 0.72 && overlap < 0.11 && !substantiveHit {
+            return (false, "mostly_query_paraphrase")
+        }
+
+        return (true, nil)
+    }
+
+    private func containsBannedGenericRecall(_ lowered: String) -> Bool {
+        Self.bannedGenericAnswerSubstrings.contains { lowered.contains($0) }
+    }
+
+    private func containsTechnicalJargon(_ lowered: String) -> Bool {
+        if lowered.range(of: #"\bmodel\b"#, options: .regularExpression) != nil {
+            return true
+        }
+        return Self.bannedTechnicalSubstrings.contains { lowered.contains($0) }
     }
 
     private func validateAnswer(
@@ -184,28 +397,56 @@ final class LocalGroundedRecallAnswerService: GroundedRecallAnswerService {
         let cleaned = answer.trimmingCharacters(in: .whitespacesAndNewlines)
         if cleaned.isEmpty { return (false, "empty") }
         if cleaned.count < minAnswerLength { return (false, "too_short") }
-        if cleaned.count > 450 { return (false, "too_long") }
+        let wc = wordCount(cleaned)
+        if wc > 80 { return (false, "too_many_words") }
+        if cleaned.count > 720 { return (false, "too_long_chars") }
 
-        let lowered = cleaned.lowercased()
-        if lowered.contains("neuroline:") { return (false, "contains_neuroline_label") }
-        if lowered.contains("user:") { return (false, "contains_user_label") }
-        if lowered.contains("answer:") { return (false, "contains_answer_label") }
-        if lowered.hasPrefix("question:") { return (false, "starts_with_question_prefix") }
-        if lowered.contains("user asked:") { return (false, "contains_prompt_marker_user") }
-        if lowered.contains("retrieved memories:") { return (false, "contains_prompt_marker_memories") }
-        if lowered.contains("answer directly:") { return (false, "contains_prompt_marker_answer_directly") }
-        if lowered.contains("do not ") || lowered.contains("you are neuroline") { return (false, "contains_prompt_instructions") }
-        if lowered.contains("```") || lowered.contains("{\"") || lowered.contains("}]") { return (false, "contains_code_or_json") }
-        if lowered.contains("memories:") { return (false, "contains_prompt_label_memories") }
+        let lowered = cleaned.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        let loweredNorm = lowered.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        if occurrences(of: "you mentioned", in: loweredNorm) > 2 {
+            return (false, "repeated_you_mentioned")
+        }
+
+        if hasStutteringPhrase(loweredNorm) {
+            return (false, "repeated_phrase_stutter")
+        }
+
+        if containsBannedGenericRecall(loweredNorm) {
+            return (false, "generic_answer")
+        }
+        if containsTechnicalJargon(loweredNorm) {
+            return (false, "technical_jargon")
+        }
+
+        if loweredNorm.contains("neuroline:") { return (false, "contains_neuroline_label") }
+        if loweredNorm.contains("user:") { return (false, "contains_user_label") }
+        if loweredNorm.contains("answer:") { return (false, "contains_answer_label") }
+        if loweredNorm.hasPrefix("question:") || loweredNorm.hasPrefix("question ") { return (false, "starts_with_question_prefix") }
+        if loweredNorm.contains("user asked:") { return (false, "contains_prompt_marker_user") }
+        if loweredNorm.contains("retrieved memories:") { return (false, "contains_prompt_marker_memories") }
+        if loweredNorm.contains("answer directly:") { return (false, "contains_prompt_marker_answer_directly") }
+        if loweredNorm.contains("do not ") || loweredNorm.contains("you are neuroline") { return (false, "contains_prompt_instructions") }
+
+        if loweredNorm.contains("```") || loweredNorm.contains("{\"")
+            || loweredNorm.contains("**") || loweredNorm.contains("__")
+            || loweredNorm.range(of: #"^\s*#\s*\w"#, options: .regularExpression) != nil {
+            return (false, "contains_markdown_code_or_json")
+        }
+        if loweredNorm.contains("memories:") { return (false, "contains_prompt_label_memories") }
 
         if cleaned.hasSuffix("?") {
             return (false, "ends_with_question_mark")
         }
 
         let sentences = splitSentences(cleaned)
-        if sentences.count > 3 { return (false, "too_many_sentences") }
+        if sentences.count > 5 { return (false, "too_many_sentences") }
         if hasRepeatedSentence(sentences) { return (false, "repeated_sentence") }
         if hasRepeatedPhrase(lowered) { return (false, "repeated_phrase") }
+
+        if isNearlyVerbatimReuse(answerLower: loweredNorm, memories: memories) {
+            return (false, "verbatim_concatenated_memories")
+        }
 
         let quoteCount = cleaned.filter { $0 == "\"" || $0 == "“" || $0 == "”" }.count / 2
         if quoteCount > 2 { return (false, "too_many_quotes") }
@@ -222,7 +463,7 @@ final class LocalGroundedRecallAnswerService: GroundedRecallAnswerService {
         }
 
         let maxCopyOverlap = maxMemoryCopyRatio(answer: lowered, memories: memories)
-        if maxCopyOverlap > 0.85 {
+        if maxCopyOverlap > 0.68 {
             return (false, "mostly_verbatim_memory_copy")
         }
 
@@ -231,6 +472,57 @@ final class LocalGroundedRecallAnswerService: GroundedRecallAnswerService {
         }
 
         return (true, nil)
+    }
+
+    private func wordCount(_ text: String) -> Int {
+        text.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).count
+    }
+
+    private func occurrences(of needle: String, in haystack: String) -> Int {
+        guard !needle.isEmpty else { return 0 }
+        var count = 0
+        var searchRange = haystack.startIndex..<haystack.endIndex
+        while let range = haystack.range(of: needle, options: .caseInsensitive, range: searchRange) {
+            count += 1
+            searchRange = range.upperBound..<haystack.endIndex
+            if count > 40 { break }
+        }
+        return count
+    }
+
+    /// Repeated multi-word snippets (handles “phrase, phrase, phrase” without punctuation).
+    private func hasStutteringPhrase(_ lowered: String) -> Bool {
+        let words = lowered.split { !$0.isLetter && !$0.isNumber }.map(String.init).filter { !$0.isEmpty }
+        guard words.count >= 10 else { return false }
+        let maxSpan = min(14, words.count / 2)
+        for span in stride(from: max(4, maxSpan), through: 4, by: -1) {
+            guard span * 2 <= words.count else { continue }
+            for start in 0...(words.count - span * 2) {
+                let phrase = Array(words[start..<(start + span)]).joined(separator: " ")
+                guard phrase.count >= 22 else { continue }
+                let tailWords = Array(words.dropFirst(start + span))
+                let tailJoined = tailWords.joined(separator: " ")
+                if tailJoined.contains(phrase) {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    private func isNearlyVerbatimReuse(answerLower: String, memories: [VectorSearchResult]) -> Bool {
+        for m in memories {
+            let key = RecallEvidenceProcessor.normalizedContentKey(m.thought.content)
+            guard key.count >= 36 else { continue }
+            if answerLower.contains(key) { return true }
+        }
+        return false
+    }
+
+    private func truncateToWordLimit(_ text: String, maxWords: Int) -> String {
+        let pieces = text.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).map(String.init)
+        guard pieces.count > maxWords else { return text.trimmingCharacters(in: .whitespacesAndNewlines) }
+        return pieces.prefix(maxWords).joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private func tokenOverlapScore(a: String, b: String) -> Double {
@@ -270,7 +562,9 @@ final class LocalGroundedRecallAnswerService: GroundedRecallAnswerService {
         if phrase.hasPrefix("following up") { phrase = "uncertainty around feeling unwell" }
 
         phrase = phrase.trimmingCharacters(in: CharacterSet(charactersIn: " .,!?:;"))
-        if phrase.isEmpty { phrase = "a recurring concern" }
+        if phrase.isEmpty {
+            phrase = String(cleaned.prefix(96)).trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        }
         return phrase
     }
 
@@ -311,8 +605,9 @@ final class LocalGroundedRecallAnswerService: GroundedRecallAnswerService {
         }
 
         let dedupedSentences = dedupeSentences(splitSentences(text))
-        text = dedupedSentences.prefix(3).joined(separator: " ")
-        text = short(text, max: 450).trimmingCharacters(in: .whitespacesAndNewlines)
+        text = dedupedSentences.prefix(5).joined(separator: " ")
+        text = truncateToWordLimit(text, maxWords: 62)
+        text = short(text, max: 640).trimmingCharacters(in: .whitespacesAndNewlines)
         return text
     }
 

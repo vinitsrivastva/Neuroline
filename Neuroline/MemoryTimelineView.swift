@@ -111,9 +111,10 @@ struct MemoryTimelineView: View {
                 await viewModel.searchThoughts()
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: .thoughtsDidChange)) { _ in
+        .onReceive(NotificationCenter.default.publisher(for: .thoughtsDidChange)) { note in
+            let lightweight = (note.userInfo?[ThoughtListReloadNotificationKey.lightweight] as? Bool) ?? false
             Task {
-                await viewModel.loadRecentThoughts()
+                await viewModel.loadRecentThoughts(showFullScreenLoader: !lightweight)
             }
             if !viewModel.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 Task {
@@ -215,7 +216,12 @@ struct MemoryTimelineView: View {
 
     private func linkedFooterText(for thought: Thought) -> String? {
         let count = viewModel.linkedCount(for: thought.id)
-        guard count > 0 else { return nil }
-        return count == 1 ? "1 linked memory" : "\(count) linked memories"
+        if count > 0 {
+            return count == 1 ? "1 linked memory" : "\(count) linked memories"
+        }
+        if thought.showsMemoryConnectionPendingInTimeline {
+            return "Connecting related memories…"
+        }
+        return nil
     }
 }

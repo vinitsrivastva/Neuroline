@@ -7,6 +7,9 @@ final class RuleBasedReflectionSummaryService: ReflectionSummaryService {
         draftSummary: String,
         evidenceThoughts: [Thought]
     ) async throws -> MemoryInsightDraft {
+        #if DEBUG
+        print("[Reflection] Reflection rule-based refinement (draft cleanup; evidence=\(evidenceThoughts.count)) main_thread=\(Thread.isMainThread)")
+        #endif
         return MemoryInsightDraft(
             title: clean(draftTitle),
             summary: clean(draftSummary),

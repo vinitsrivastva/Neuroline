@@ -20,6 +20,8 @@ final class VoiceCaptureViewModel: ObservableObject {
     @Published var transcriptText = ""
     @Published var errorMessage: String?
     @Published var saveStatusMessage: String?
+    /// Secondary line while related memories connect (capture screen only).
+    @Published var memoryConnectionStatusMessage: String?
     @Published var isSavingThought = false
     @Published var recordingDuration: TimeInterval = 0
     @Published var isRecording = false
@@ -32,6 +34,9 @@ final class VoiceCaptureViewModel: ObservableObject {
     private let whisperService: WhisperCppTranscriptionService
     private let thoughtRepository: ThoughtRepository
     private let thoughtEnrichmentEngine: ThoughtEnrichmentEngine
+    private var cancellables = Set<AnyCancellable>()
+    /// Latest thought saved from this screen; used to reconcile memory-connection notifications if the user stays on capture.
+    private var lastCaptureSavedThoughtId: String?
 
     init(
         recorderService: VoiceRecorderService? = nil,
@@ -44,6 +49,25 @@ final class VoiceCaptureViewModel: ObservableObject {
         self.thoughtRepository = thoughtRepository
         self.thoughtEnrichmentEngine = thoughtEnrichmentEngine
         syncDerivedState()
+
+        NotificationCenter.default.publisher(for: .thoughtMemoryProcessingFinished)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] notification in
+                guard let self else { return }
+                guard let thoughtId = notification.userInfo?[ThoughtMemoryProcessingNotificationKey.thoughtId] as? String else { return }
+                guard thoughtId == lastCaptureSavedThoughtId else { return }
+                let success = (notification.userInfo?[ThoughtMemoryProcessingNotificationKey.success] as? Bool) ?? false
+                if success {
+                    memoryConnectionStatusMessage = "Memory connected"
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in
+                        guard self?.lastCaptureSavedThoughtId == thoughtId else { return }
+                        self?.memoryConnectionStatusMessage = nil
+                    }
+                } else {
+                    memoryConnectionStatusMessage = nil
+                }
+            }
+            .store(in: &cancellables)
     }
 
     var canTapMic: Bool {
@@ -161,6 +185,9 @@ final class VoiceCaptureViewModel: ObservableObject {
         transcriptText = ""
         recordingDuration = 0
         lastAudioURL = nil
+        saveStatusMessage = nil
+        memoryConnectionStatusMessage = nil
+        lastCaptureSavedThoughtId = nil
         clearError()
         state = .idle
     }
@@ -186,10 +213,22 @@ final class VoiceCaptureViewModel: ObservableObject {
             return
         }
 
+        #if DEBUG
+        print("save tapped main_thread=\(Thread.isMainThread)")
+        #endif
+
+        memoryConnectionStatusMessage = nil
         saveStatusMessage = nil
         Task {
+            #if DEBUG
+            print("DB save started main_thread=\(Thread.isMainThread)")
+            #endif
+
             isSavingThought = true
+            saveStatusMessage = "Saving thought…"
+
             defer { isSavingThought = false }
+
             do {
                 let savedThought = try await thoughtRepository.createThought(
                     content: content,
@@ -200,20 +239,36 @@ final class VoiceCaptureViewModel: ObservableObject {
                     voiceNote: nil
                 )
                 #if DEBUG
+                print("DB save completed thoughtId=\(savedThought.id) main_thread=\(Thread.isMainThread)")
                 print("Saved thought id=\(savedThought.id) source=\(savedThought.source.rawValue) type=\(savedThought.type.rawValue) tags=\(savedThought.tags.joined(separator: ",")) createdAt=\(savedThought.createdAt.timeIntervalSince1970)")
                 #endif
-                Task.detached(priority: .utility) { [thoughtEnrichmentEngine] in
-                    await thoughtEnrichmentEngine.enrichThought(savedThought)
-                }
+
+                thoughtEnrichmentEngine.scheduleBackgroundMemoryProcessing(thoughtId: savedThought.id)
 
                 // Option A: transcript-only persistence. Audio is not retained after save.
                 if let lastAudioURL {
                     recorderService.deleteRecording(at: lastAudioURL)
                 }
                 lastAudioURL = nil
-                saveStatusMessage = "Saved locally."
-                NotificationCenter.default.post(name: .thoughtsDidChange, object: nil)
+                saveStatusMessage = "Saved to memory."
+                memoryConnectionStatusMessage = "Connecting related memories…"
+                lastCaptureSavedThoughtId = savedThought.id
+
+                NotificationCenter.default.post(
+                    name: .thoughtsDidChange,
+                    object: nil,
+                    userInfo: [ThoughtListReloadNotificationKey.lightweight: true]
+                )
+
+                #if DEBUG
+                print("post-save UI updated; background pipeline queued main_thread=\(Thread.isMainThread)")
+                #endif
+
+                try? await Task.sleep(nanoseconds: 350_000_000)
+                saveStatusMessage = nil
             } catch {
+                memoryConnectionStatusMessage = nil
+                lastCaptureSavedThoughtId = nil
                 let message = "I couldn’t save this locally. Please try again."
                 errorMessage = message
                 state = .failed(message)

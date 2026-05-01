@@ -104,7 +104,11 @@ final class AppServices {
             self.semanticRecallEngine = SemanticRecallEngine(
                 vectorSearchService: vectorSearchService,
                 groundedAnswerService: groundedRecallAnswerService,
-                queryExpansionService: queryExpansionService
+                queryExpansionService: queryExpansionService,
+                telemetry: RecallPipelineTelemetryContext(
+                    embeddingService: localEmbeddingService,
+                    embeddingRepository: thoughtEmbeddingRepository
+                )
             )
             self.recallPromptSuggestionService = LocalRecallPromptSuggestionService(
                 thoughtRepository: thoughtRepository,
@@ -136,8 +140,12 @@ final class AppServices {
                 memoryLinkRepository: memoryLinkRepository,
                 memoryLinkingEngine: memoryLinkingEngine
             )
-            Task.detached(priority: .utility) { [embeddingBackfillService] in
+            Task.detached(priority: .utility) { [embeddingBackfillService, thoughtRepository, thoughtEnrichmentEngine] in
                 await embeddingBackfillService.backfillMissingEmbeddings(limit: 25)
+                let pending = (try? await thoughtRepository.fetchThoughtIdsPendingMemoryWork(limit: 20)) ?? []
+                for id in pending {
+                    thoughtEnrichmentEngine.scheduleBackgroundMemoryProcessing(thoughtId: id)
+                }
             }
             Task.detached(priority: .utility) { [memoryLinkBackfillService] in
                 await memoryLinkBackfillService.backfillLinks(limit: 25)

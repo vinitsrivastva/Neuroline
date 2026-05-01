@@ -80,6 +80,14 @@ enum NeurolineDatabaseMigrator {
             try db.create(index: "idx_memory_insights_insight_type", on: "memory_insights", columns: ["insight_type"])
         }
 
+        migrator.registerMigration("add_thought_memory_processing_state") { db in
+            try db.alter(table: "thoughts") { table in
+                table.add(column: "memory_processing_state", .text)
+                    .notNull()
+                    .defaults(to: ThoughtMemoryProcessingState.complete.rawValue)
+            }
+        }
+
         return migrator
     }
 }

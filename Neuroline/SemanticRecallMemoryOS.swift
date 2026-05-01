@@ -378,6 +378,9 @@ struct SemanticRecallMemoryOS: View {
                         tags: result.thought.tags,
                         score: result.score,
                         quality: quality,
+                        mergedDuplicateBadge: result.mergedDuplicateCount > 1
+                            ? "Repeated \(result.mergedDuplicateCount)×"
+                            : nil,
                         animationDelay: Double(index) * 0.06
                     )
                 }
@@ -713,12 +716,6 @@ private struct MemoryAnswerCard: View {
                 Text("From your saved memories")
                     .font(NeurolineMemoryOS.Typography.caption())
                     .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
-                Text("·")
-                    .font(NeurolineMemoryOS.Typography.caption())
-                    .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
-                Text("From your saved memories")
-                    .font(NeurolineMemoryOS.Typography.caption())
-                    .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
             }
         }
         .padding(NeurolineMemoryOS.Spacing.xl)
@@ -769,6 +766,7 @@ private struct ConnectedMemoryCard: View {
     let tags: [String]
     let score: Float
     let quality: RecallMatchQuality
+    let mergedDuplicateBadge: String?
     let animationDelay: Double
     @State private var appeared = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -792,6 +790,16 @@ private struct ConnectedMemoryCard: View {
                 Text(timestamp)
                     .font(NeurolineMemoryOS.Typography.micro())
                     .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
+
+                if let badge = mergedDuplicateBadge {
+                    Text(badge)
+                        .font(NeurolineMemoryOS.Typography.micro())
+                        .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary.opacity(0.85))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(NeurolineMemoryOS.Colors.surfaceTinted.opacity(0.85))
+                        .clipShape(Capsule())
+                }
 
                 if let firstTag = tags.first {
                     Text("#\(firstTag)")

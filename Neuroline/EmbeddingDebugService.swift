@@ -42,7 +42,8 @@ final class EmbeddingDebugService {
                     summary: row["summary"],
                     tags: self.decodeTags(row["tags"]),
                     createdAt: Date(timeIntervalSince1970: TimeInterval((row["created_at"] as Int64)) / 1000.0),
-                    updatedAt: Date(timeIntervalSince1970: TimeInterval((row["updated_at"] as Int64)) / 1000.0)
+                    updatedAt: Date(timeIntervalSince1970: TimeInterval((row["updated_at"] as Int64)) / 1000.0),
+                    memoryProcessingState: .complete
                 )
             }
         }

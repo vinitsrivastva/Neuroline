@@ -27,14 +27,15 @@ final class SQLiteThoughtRepository: ThoughtRepository {
             summary: summary,
             tags: tags,
             createdAt: now,
-            updatedAt: now
+            updatedAt: now,
+            memoryProcessingState: .pending
         )
 
         try await runWrite { db in
             try db.execute(
                 sql: """
-                INSERT INTO thoughts (id, content, source, type, summary, tags, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO thoughts (id, content, source, type, summary, tags, created_at, updated_at, memory_processing_state)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 arguments: [
                     thought.id,
@@ -44,7 +45,8 @@ final class SQLiteThoughtRepository: ThoughtRepository {
                     thought.summary,
                     self.encodeTags(thought.tags),
                     Self.toUnixMillis(thought.createdAt),
-                    Self.toUnixMillis(thought.updatedAt)
+                    Self.toUnixMillis(thought.updatedAt),
+                    ThoughtMemoryProcessingState.pending.rawValue
                 ]
             )
 
@@ -192,7 +194,7 @@ final class SQLiteThoughtRepository: ThoughtRepository {
             try db.execute(
                 sql: """
                 UPDATE thoughts
-                SET content = ?, source = ?, type = ?, summary = ?, tags = ?, updated_at = ?
+                SET content = ?, source = ?, type = ?, summary = ?, tags = ?, updated_at = ?, memory_processing_state = ?
                 WHERE id = ?
                 """,
                 arguments: [
@@ -202,6 +204,7 @@ final class SQLiteThoughtRepository: ThoughtRepository {
                     thought.summary,
                     self.encodeTags(thought.tags),
                     Self.toUnixMillis(thought.updatedAt),
+                    thought.memoryProcessingState.rawValue,
                     thought.id
                 ]
             )
@@ -219,7 +222,7 @@ final class SQLiteThoughtRepository: ThoughtRepository {
             try db.execute(
                 sql: """
                 UPDATE thoughts
-                SET content = ?, type = ?, tags = ?, updated_at = ?
+                SET content = ?, type = ?, tags = ?, updated_at = ?, memory_processing_state = ?
                 WHERE id = ?
                 """,
                 arguments: [
@@ -227,6 +230,7 @@ final class SQLiteThoughtRepository: ThoughtRepository {
                     type.rawValue,
                     self.encodeTags(tags),
                     Self.toUnixMillis(now),
+                    ThoughtMemoryProcessingState.pending.rawValue,
                     id
                 ]
             )
@@ -306,8 +310,44 @@ final class SQLiteThoughtRepository: ThoughtRepository {
         }
     }
 
+    func updateThoughtMemoryProcessingState(id: String, state: ThoughtMemoryProcessingState) async throws {
+        try await runWrite { db in
+            try db.execute(
+                sql: """
+                UPDATE thoughts
+                SET memory_processing_state = ?, updated_at = ?
+                WHERE id = ?
+                """,
+                arguments: [state.rawValue, Self.toUnixMillis(Date()), id]
+            )
+        }
+    }
+
+    func fetchThoughtIdsPendingMemoryWork(limit: Int) async throws -> [String] {
+        guard limit > 0 else { return [] }
+        return try await runRead { db in
+            try String.fetchAll(
+                db,
+                sql: """
+                SELECT id FROM thoughts
+                WHERE memory_processing_state IN (?, ?)
+                ORDER BY created_at DESC
+                LIMIT ?
+                """,
+                arguments: [
+                    ThoughtMemoryProcessingState.pending.rawValue,
+                    ThoughtMemoryProcessingState.failed.rawValue,
+                    limit
+                ]
+            )
+        }
+    }
+
     private func makeThought(from row: Row) -> Thought {
-        Thought(
+        let stateColumn: String = (row["memory_processing_state"] as String?) ??
+            ThoughtMemoryProcessingState.complete.rawValue
+        let memoryState = ThoughtMemoryProcessingState(rawValue: stateColumn) ?? .complete
+        return Thought(
             id: row["id"],
             content: row["content"],
             source: ThoughtSource(rawValue: row["source"]) ?? .voice,
@@ -315,7 +355,8 @@ final class SQLiteThoughtRepository: ThoughtRepository {
             summary: row["summary"],
             tags: decodeTags(row["tags"]),
             createdAt: Self.fromUnixMillis(row["created_at"]),
-            updatedAt: Self.fromUnixMillis(row["updated_at"])
+            updatedAt: Self.fromUnixMillis(row["updated_at"]),
+            memoryProcessingState: memoryState
         )
     }
 

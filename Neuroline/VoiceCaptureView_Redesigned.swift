@@ -148,13 +148,24 @@ struct VoiceCaptureView_Redesigned: View {
                 
                 if let saveStatus = viewModel.saveStatusMessage {
                     HStack(spacing: 6) {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.neurolineRounded(12, weight: .semibold))
-                            .foregroundStyle(Color.green)
+                        if saveStatus.hasPrefix("Saving") {
+                            ProgressView()
+                                .tint(NeurolineTheme.Colors.primary)
+                                .scaleEffect(0.8)
+                        } else {
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.neurolineRounded(12, weight: .semibold))
+                                .foregroundStyle(Color.green)
+                        }
                         Text(saveStatus)
                             .font(.neurolineRounded(12, weight: .medium))
                             .foregroundStyle(NeurolineTheme.Colors.textMuted)
                     }
+                }
+                if let secondary = viewModel.memoryConnectionStatusMessage {
+                    Text(secondary)
+                        .font(.neurolineRounded(11, weight: .medium))
+                        .foregroundStyle(NeurolineTheme.Colors.textMuted.opacity(0.88))
                 }
             }
             .transition(.opacity.combined(with: .move(edge: .bottom)))

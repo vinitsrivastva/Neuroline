@@ -267,15 +267,26 @@ struct VoiceCaptureMemoryOS: View {
                     .lineSpacing(4)
                     .fixedSize(horizontal: false, vertical: true)
 
-                if let saved = viewModel.saveStatusMessage {
+                if let primary = viewModel.saveStatusMessage {
                     HStack(spacing: 6) {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.neurolineRounded(12, weight: .semibold))
-                            .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet)
-                        Text(saved)
+                        if primary.hasPrefix("Saving") {
+                            ProgressView()
+                                .tint(NeurolineMemoryOS.Colors.neuralViolet)
+                                .scaleEffect(0.8)
+                        } else {
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.neurolineRounded(12, weight: .semibold))
+                                .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet)
+                        }
+                        Text(primary)
                             .font(NeurolineMemoryOS.Typography.caption())
                             .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
                     }
+                }
+                if let secondary = viewModel.memoryConnectionStatusMessage {
+                    Text(secondary)
+                        .font(NeurolineMemoryOS.Typography.caption())
+                        .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
                 }
             }
 
@@ -348,7 +359,7 @@ struct VoiceCaptureMemoryOS: View {
                         Image(systemName: "checkmark.circle.fill")
                             .font(.neurolineRounded(14, weight: .semibold))
                     }
-                    Text(viewModel.isSavingThought ? "Saving..." : "Save Thought")
+                    Text(viewModel.isSavingThought ? "Saving thought…" : "Save Thought")
                         .font(NeurolineMemoryOS.Typography.bodyMedium())
                 }
                 .foregroundStyle(.white)

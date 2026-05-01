@@ -45,7 +45,10 @@ final class SemanticRecallViewModel: ObservableObject {
                 statusMessage = "Your memories are still being prepared for recall."
                 await embeddingBackfillService.backfillMissingEmbeddings(limit: 10)
             }
-            let recall = try await semanticRecallEngine.recall(query: trimmed, limit: 5)
+            let engine = semanticRecallEngine
+            let recall = try await Task.detached(priority: .userInitiated) {
+                try await engine.recall(query: trimmed, limit: 5)
+            }.value
             answer = recall.answer
             results = recall.memories
             possibleResults = recall.possibleMemories

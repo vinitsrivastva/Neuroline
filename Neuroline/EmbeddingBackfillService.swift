@@ -49,9 +49,16 @@ actor EmbeddingBackfillService: EmbeddingBackfillServiceProtocol {
         do {
             try await embeddingService.prepare()
             let thoughts = try await thoughtRepository.fetchRecentThoughts(limit: max(limit * 3, limit))
+            let pendingHints = Set(try await thoughtRepository.fetchThoughtIdsPendingMemoryWork(limit: 250))
+            let prioritized = thoughts.sorted { a, b in
+                let aP = pendingHints.contains(a.id)
+                let bP = pendingHints.contains(b.id)
+                if aP != bP { return aP && !bP }
+                return a.createdAt > b.createdAt
+            }
 
             var processed = 0
-            for thought in thoughts {
+            for thought in prioritized {
                 if processed >= limit { break }
                 let content = thought.content.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !content.isEmpty else { continue }

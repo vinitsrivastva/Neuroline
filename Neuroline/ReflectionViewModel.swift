@@ -28,6 +28,7 @@ final class ReflectionViewModel: ObservableObject {
     func loadInsights() async {
         if isLoading { return }
         #if DEBUG
+        print("[Reflection] Reflection load started (cache or generate)")
         print("🪞 Reflection loadInsights started")
         #endif
         isLoading = true
@@ -72,6 +73,7 @@ final class ReflectionViewModel: ObservableObject {
     func refreshInsights() async {
         if isGenerating { return }
         #if DEBUG
+        print("[Reflection] Reflection refresh started")
         print("🪞 Reflection refreshInsights started")
         #endif
         isGenerating = true

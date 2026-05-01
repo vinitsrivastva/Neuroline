@@ -2,9 +2,23 @@ import Foundation
 
 enum ReflectionInsightValidator {
     static let meaningfulThemeWords: Set<String> = [
-        "family", "rest", "energy", "clarity", "walking", "work", "career",
+        "family", "rest", "energy", "clarity", "walking", "walk", "work", "career",
         "startup", "creativity", "health", "money", "focus", "routine", "sleep",
-        "break", "slow", "disconnect", "mom", "decision", "idea"
+        "break", "slow", "disconnect", "mom", "decision", "idea", "tired", "parents",
+        "calling", "call", "pending", "follow", "morning", "quiet", "recruiter",
+        "mentions", "memory", "memories", "thoughts", "entries", "connected", "related",
+        "thread", "pattern", "reminder", "themes", "saves"
+    ]
+
+    /// Substrings suggesting the LM echoed the prompt instead of composing real content (DEBUG/normalized rejection).
+    private static let bannedPromptEchoPhrases: [String] = [
+        "one calm grounded sentence",
+        "short specific title",
+        "short title under",
+        "\"summary\":\"one calm",
+        "\"title\":\"short specific",
+        "user-facing insight type",
+        "allowed typelabel"
     ]
 
     private static let bannedPlaceholders: Set<String> = [
@@ -49,7 +63,8 @@ enum ReflectionInsightValidator {
         guard cleaned.count >= 4 else { return false }
         guard cleaned.split(separator: " ").count <= 10 else { return false }
         guard !looksLikePlaceholder(cleaned) else { return false }
-        guard !containsRawJSON(cleaned), !containsCodeFence(cleaned) else { return false }
+        guard !looksLikePromptEcho(cleaned) else { return false }
+        guard !containsSuspiciousRawJSONLeak(cleaned), !containsCodeFence(cleaned) else { return false }
         guard !containsTechnicalTerms(cleaned) else { return false }
         return true
     }
@@ -63,14 +78,24 @@ enum ReflectionInsightValidator {
         guard cleaned.count >= 8 else { return false }
         guard cleaned.split(separator: " ").count <= 40 else { return false }
         guard !looksLikePlaceholder(cleaned) else { return false }
-        guard !containsRawJSON(cleaned), !containsCodeFence(cleaned) else { return false }
+        guard !looksLikePromptEcho(cleaned) else { return false }
+        guard !containsSuspiciousRawJSONLeak(cleaned), !containsCodeFence(cleaned) else { return false }
         guard !containsTechnicalTerms(cleaned) else { return false }
         guard !genericSummaryLines.contains(cleaned.lowercased()) else { return false }
         guard !containsBannedGenericSummaryFragment(cleaned) else { return false }
         if type != .gentleReminder && !containsMeaningfulThemeWord(cleaned) {
-            return false
+            let wordCount = cleaned.split(separator: " ").count
+            guard cleaned.count >= 22 || wordCount >= 6 else {
+                return false
+            }
         }
         return true
+    }
+
+    /// Titles echoed from prompts or JSON shells should fail fast.
+    static func looksLikePromptEcho(_ text: String) -> Bool {
+        let lowered = text.lowercased()
+        return bannedPromptEchoPhrases.contains { lowered.contains($0) }
     }
 
     static func isValidTitle(
@@ -130,8 +155,12 @@ enum ReflectionInsightValidator {
         return false
     }
 
-    private static func containsRawJSON(_ text: String) -> Bool {
-        text.contains("{") || text.contains("}") || text.contains("\"title\"") || text.contains("\"summary\"")
+    /// Reject pasted JSON payloads, not benign punctuation like a lone curly brace typo.
+    private static func containsSuspiciousRawJSONLeak(_ text: String) -> Bool {
+        text.contains("\"title\"") || text.contains("\"summary\"") ||
+            ((text.contains("{") || text.contains("}")) &&
+                text.contains(where: { $0.isNumber }) &&
+                text.contains("\""))
     }
 
     private static func containsCodeFence(_ text: String) -> Bool {

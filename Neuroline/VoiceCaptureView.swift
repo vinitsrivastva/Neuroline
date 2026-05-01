@@ -87,12 +87,23 @@ struct VoiceCaptureView: View {
                 }
                 .padding(.bottom, 10)
 
-                if let saveStatusMessage = viewModel.saveStatusMessage {
-                    Text(saveStatusMessage)
-                        .font(.neurolineRounded(12, weight: .medium))
-                        .foregroundStyle(NeurolineTheme.Colors.textMuted)
-                        .padding(.bottom, 8)
+                Group {
+                    if viewModel.saveStatusMessage != nil || viewModel.memoryConnectionStatusMessage != nil {
+                        VStack(alignment: .leading, spacing: 4) {
+                            if let saveStatusMessage = viewModel.saveStatusMessage {
+                                Text(saveStatusMessage)
+                                    .font(.neurolineRounded(12, weight: .medium))
+                                    .foregroundStyle(NeurolineTheme.Colors.textMuted)
+                            }
+                            if let secondary = viewModel.memoryConnectionStatusMessage {
+                                Text(secondary)
+                                    .font(.neurolineRounded(11, weight: .medium))
+                                    .foregroundStyle(NeurolineTheme.Colors.textMuted.opacity(0.85))
+                            }
+                        }
+                    }
                 }
+                .padding(.bottom, 8)
             }
 
             if case .failed = viewModel.state {

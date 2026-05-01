@@ -1,3 +1,8 @@
 .build/
+
+# Xcode
+DerivedData/
+DerivedDataBuild/
+
 # Ignore top-level hidden directories (e.g. .spm-cache, .tmp)
 .*/

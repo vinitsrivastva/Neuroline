@@ -82,9 +82,7 @@ final class LocalImportService: ImportService {
                 )
                 importedIds.append(saved.id)
                 seenNew.insert(normalized)
-                Task.detached(priority: .utility) { [thoughtEnrichmentEngine] in
-                    await thoughtEnrichmentEngine.enrichThought(saved)
-                }
+                thoughtEnrichmentEngine.scheduleBackgroundMemoryProcessing(thoughtId: saved.id)
             } catch {
                 skipped += 1
             }

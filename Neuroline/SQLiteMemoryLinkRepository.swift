@@ -57,7 +57,7 @@ final class SQLiteMemoryLinkRepository: MemoryLinkRepository {
             let rows = try Row.fetchAll(
                 db,
                 sql: """
-                SELECT t.id, t.content, t.source, t.type, t.summary, t.tags, t.created_at, t.updated_at
+                SELECT t.id, t.content, t.source, t.type, t.summary, t.tags, t.created_at, t.updated_at, t.memory_processing_state
                 FROM memory_links l
                 INNER JOIN thoughts t ON t.id = l.target_thought_id
                 WHERE l.source_thought_id = ?
@@ -112,7 +112,10 @@ final class SQLiteMemoryLinkRepository: MemoryLinkRepository {
     }
 
     private func makeThought(from row: Row) -> Thought {
-        Thought(
+        let stateColumn: String = (row["memory_processing_state"] as String?) ??
+            ThoughtMemoryProcessingState.complete.rawValue
+        let memoryState = ThoughtMemoryProcessingState(rawValue: stateColumn) ?? .complete
+        return Thought(
             id: row["id"],
             content: row["content"],
             source: ThoughtSource(rawValue: row["source"]) ?? .text,
@@ -120,7 +123,8 @@ final class SQLiteMemoryLinkRepository: MemoryLinkRepository {
             summary: row["summary"],
             tags: decodeTags(row["tags"]),
             createdAt: Date(timeIntervalSince1970: TimeInterval((row["created_at"] as Int64)) / 1000.0),
-            updatedAt: Date(timeIntervalSince1970: TimeInterval((row["updated_at"] as Int64)) / 1000.0)
+            updatedAt: Date(timeIntervalSince1970: TimeInterval((row["updated_at"] as Int64)) / 1000.0),
+            memoryProcessingState: memoryState
         )
     }
 

@@ -1,5 +1,25 @@
 import Foundation
 
+private final class ThoughtEnrichmentInflightTracker {
+    static let shared = ThoughtEnrichmentInflightTracker()
+    private let lock = NSLock()
+    private var ids = Set<String>()
+
+    func tryAcquire(_ id: String) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !ids.contains(id) else { return false }
+        ids.insert(id)
+        return true
+    }
+
+    func release(_ id: String) {
+        lock.lock()
+        defer { lock.unlock() }
+        ids.remove(id)
+    }
+}
+
 final class ThoughtEnrichmentEngine {
     private let embeddingService: LocalEmbeddingService
     private let embeddingRepository: ThoughtEmbeddingRepository
@@ -24,9 +44,71 @@ final class ThoughtEnrichmentEngine {
         self.taggingService = taggingService
     }
 
+    /// Enqueue full memory work off the caller’s actor; safe to call from `MainActor` views.
+    func scheduleBackgroundMemoryProcessing(thoughtId: String) {
+        #if DEBUG
+        print("background memory processing queued thoughtId=\(thoughtId) main_thread=\(Thread.isMainThread)")
+        #endif
+        let engine = self
+        Task.detached(priority: .utility) {
+            await engine.performBackgroundMemoryWork(thoughtId: thoughtId)
+        }
+    }
+
+    func performBackgroundMemoryWork(thoughtId: String) async {
+        guard ThoughtEnrichmentInflightTracker.shared.tryAcquire(thoughtId) else {
+            #if DEBUG
+            print("background memory processing skipped duplicate in-flight thoughtId=\(thoughtId) main_thread=\(Thread.isMainThread)")
+            #endif
+            return
+        }
+        defer {
+            ThoughtEnrichmentInflightTracker.shared.release(thoughtId)
+            #if DEBUG
+            print("background processing completed thoughtId=\(thoughtId) main_thread=\(Thread.isMainThread)")
+            #endif
+        }
+
+        guard let thoughtRepository else { return }
+        guard let thought = try? await thoughtRepository.fetchThought(id: thoughtId) else { return }
+
+        #if DEBUG
+        print("background memory pipeline using thought snapshot id=\(thoughtId) main_thread=\(Thread.isMainThread)")
+        #endif
+
+        await runFullEnrichment(
+            thought: thought,
+            preserveUserMetadata: false,
+            updateProcessingStateOnOutcome: true,
+            notifyCaptureFlow: true
+        )
+    }
+
     // Embeddings are generated locally and stored in local SQLite only.
     // No thought content is sent to any server.
     func enrichThought(_ thought: Thought, preserveUserMetadata: Bool = false) async {
+        guard ThoughtEnrichmentInflightTracker.shared.tryAcquire(thought.id) else {
+            #if DEBUG
+            print("enrichment skipped duplicate in-flight id=\(thought.id) main_thread=\(Thread.isMainThread)")
+            #endif
+            return
+        }
+        defer { ThoughtEnrichmentInflightTracker.shared.release(thought.id) }
+
+        await runFullEnrichment(
+            thought: thought,
+            preserveUserMetadata: preserveUserMetadata,
+            updateProcessingStateOnOutcome: true,
+            notifyCaptureFlow: false
+        )
+    }
+
+    private func runFullEnrichment(
+        thought: Thought,
+        preserveUserMetadata: Bool,
+        updateProcessingStateOnOutcome: Bool,
+        notifyCaptureFlow: Bool
+    ) async {
         let content = thought.content.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !content.isEmpty else { return }
 
@@ -39,7 +121,7 @@ final class ThoughtEnrichmentEngine {
             do {
                 let classification = try await classificationService.classify(content: content)
                 #if DEBUG
-                print("🧠 Classification: \(classification.type.rawValue) engine=\(classification.engine.rawValue) confidence=\(String(format: "%.2f", classification.confidence)) reason=\(classification.reason ?? "n/a")")
+                print("🧠 Classification: \(classification.type.rawValue) engine=\(classification.engine.rawValue) confidence=\(String(format: "%.2f", classification.confidence)) reason=\(classification.reason ?? "n/a") main_thread=\(Thread.isMainThread)")
                 #endif
 
                 if classification.confidence >= 0.60 {
@@ -57,7 +139,7 @@ final class ThoughtEnrichmentEngine {
                     targetTags = tagging.tags
                 }
                 #if DEBUG
-                print("🏷️ Tags: \(targetTags.joined(separator: ", ")) engine=\(tagging.engine.rawValue) confidence=\(String(format: "%.2f", tagging.confidence))")
+                print("🏷️ Tags: \(targetTags.joined(separator: ", ")) engine=\(tagging.engine.rawValue) confidence=\(String(format: "%.2f", tagging.confidence)) main_thread=\(Thread.isMainThread)")
                 #endif
             } catch {
                 #if DEBUG
@@ -75,12 +157,17 @@ final class ThoughtEnrichmentEngine {
                     summary: enrichedThought.summary,
                     tags: targetTags,
                     createdAt: enrichedThought.createdAt,
-                    updatedAt: Date()
+                    updatedAt: Date(),
+                    memoryProcessingState: enrichedThought.memoryProcessingState
                 )
                 #if DEBUG
-                print("✅ Thought tags updated id=\(thought.id) tags=\(targetTags.joined(separator: ","))")
+                print("✅ Thought tags updated id=\(thought.id) tags=\(targetTags.joined(separator: ",")) main_thread=\(Thread.isMainThread)")
                 #endif
-                NotificationCenter.default.post(name: .thoughtsDidChange, object: nil)
+                NotificationCenter.default.post(
+                    name: .thoughtsDidChange,
+                    object: nil,
+                    userInfo: [ThoughtListReloadNotificationKey.lightweight: true]
+                )
             } catch {
                 #if DEBUG
                 print("🧠 Thought metadata update skipped for id=\(thought.id), error=\(error.localizedDescription)")
@@ -90,42 +177,64 @@ final class ThoughtEnrichmentEngine {
 
         do {
             #if DEBUG
-            print("🧠 Starting enrichment for thought id: \(thought.id)")
-            if preserveUserMetadata {
-                print("🧠 Enrichment preserving user metadata for id: \(thought.id)")
-            }
+            print("embedding started thoughtId=\(enrichedThought.id) main_thread=\(Thread.isMainThread)")
             #endif
+
             let embedding = try await generateEmbedding(for: enrichedThought)
             try await embeddingRepository.upsertEmbedding(embedding)
+
             #if DEBUG
-            print("📐 Embedding generated for thought id: \(thought.id)")
+            print("embedding completed thoughtId=\(enrichedThought.id) main_thread=\(Thread.isMainThread)")
+            print("linked-memory search started thoughtId=\(enrichedThought.id) main_thread=\(Thread.isMainThread)")
             #endif
+
             await memoryLinkingEngine?.linkSimilarMemories(for: enrichedThought)
+
             #if DEBUG
-            print("🔗 Memory links created for thought id: \(thought.id)")
+            print("linked-memory search completed thoughtId=\(enrichedThought.id) main_thread=\(Thread.isMainThread)")
+            print("Thought enrichment succeeded for id=\(enrichedThought.id), dimensions=\(embedding.dimensions)")
             #endif
-            #if DEBUG
-            print("✅ Saved embedding for thought id: \(thought.id)")
-            print("Thought enrichment succeeded for id=\(thought.id), model=\(embedding.model), dimensions=\(embedding.dimensions)")
-            #endif
+
+            if updateProcessingStateOnOutcome {
+                try? await thoughtRepository?.updateThoughtMemoryProcessingState(id: enrichedThought.id, state: .complete)
+            }
+            NotificationCenter.default.post(
+                name: .thoughtsDidChange,
+                object: nil,
+                userInfo: [ThoughtListReloadNotificationKey.lightweight: true]
+            )
+            if notifyCaptureFlow {
+                NotificationCenter.default.post(
+                    name: .thoughtMemoryProcessingFinished,
+                    object: nil,
+                    userInfo: [ThoughtMemoryProcessingNotificationKey.thoughtId: enrichedThought.id, ThoughtMemoryProcessingNotificationKey.success: true]
+                )
+            }
         } catch {
             #if DEBUG
-            print("Thought enrichment skipped for id=\(thought.id), error=\(error.localizedDescription)")
+            print("Thought enrichment failed for id=\(enrichedThought.id), error=\(error.localizedDescription) main_thread=\(Thread.isMainThread)")
             #endif
+            if updateProcessingStateOnOutcome {
+                try? await thoughtRepository?.updateThoughtMemoryProcessingState(id: enrichedThought.id, state: .failed)
+            }
+            if notifyCaptureFlow {
+                NotificationCenter.default.post(
+                    name: .thoughtMemoryProcessingFinished,
+                    object: nil,
+                    userInfo: [ThoughtMemoryProcessingNotificationKey.thoughtId: enrichedThought.id, ThoughtMemoryProcessingNotificationKey.success: false]
+                )
+            }
         }
     }
 
     func generateEmbedding(for thought: Thought) async throws -> ThoughtEmbedding {
-        let content = thought.content.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !content.isEmpty else {
+        let trimmed = thought.content.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
             throw LocalEmbeddingError.emptyInput
         }
 
         try await embeddingService.prepare()
-        #if DEBUG
-        print("🧠 Running llama embedding")
-        #endif
-        let vector = try await embeddingService.embed(text: content)
+        let vector = try await embeddingService.embed(text: trimmed)
         guard vector.count == embeddingService.dimensions else {
             throw LocalEmbeddingError.invalidDimensions
         }

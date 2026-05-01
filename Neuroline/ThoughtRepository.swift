@@ -35,6 +35,8 @@ protocol ThoughtRepository {
         type: ThoughtType,
         tags: [String]
     ) async throws
+    func updateThoughtMemoryProcessingState(id: String, state: ThoughtMemoryProcessingState) async throws
+    func fetchThoughtIdsPendingMemoryWork(limit: Int) async throws -> [String]
     func updateThought(_ thought: Thought) async throws
     func deleteThought(id: String) async throws
 }

@@ -61,6 +61,15 @@ struct MemoryStreamView: View {
                 contentVisible = true
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .thoughtsDidChange)) { note in
+            let lightweight = (note.userInfo?[ThoughtListReloadNotificationKey.lightweight] as? Bool) ?? false
+            Task {
+                await viewModel.loadRecentThoughts(showFullScreenLoader: !lightweight)
+                if !viewModel.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    await viewModel.searchThoughts()
+                }
+            }
+        }
         .sheet(item: $selectedThought) { thought in
             ThoughtDetailSheet(
                 thought: thought,
@@ -133,6 +142,7 @@ struct MemoryStreamView: View {
                         StreamMemoryCard(
                             thought: thought,
                             linkedCount: viewModel.linkedCount(for: thought.id),
+                            showMemoryConnectingFootnote: thought.showsMemoryConnectionPendingInTimeline && viewModel.linkedCount(for: thought.id) == 0,
                             isFirst: localIdx == 0,
                             isLast: localIdx == group.thoughts.count - 1,
                             reduceMotion: reduceMotion
@@ -282,6 +292,7 @@ private struct StreamSectionHeader: View {
 private struct StreamMemoryCard: View {
     let thought: Thought
     let linkedCount: Int
+    let showMemoryConnectingFootnote: Bool
     let isFirst: Bool
     let isLast: Bool
     let reduceMotion: Bool
@@ -313,14 +324,18 @@ private struct StreamMemoryCard: View {
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
 
-                if !thought.tags.isEmpty || linkedCount > 0 {
-                    HStack(spacing: NeurolineMemoryOS.Spacing.sm) {
+                if !thought.tags.isEmpty || linkedCount > 0 || showMemoryConnectingFootnote {
+                    HStack(alignment: .center, spacing: NeurolineMemoryOS.Spacing.sm) {
                         if !thought.tags.isEmpty {
                             StreamTagRow(tags: thought.tags)
                         }
                         Spacer(minLength: 0)
                         if linkedCount > 0 {
                             StreamLinkedPill(count: linkedCount)
+                        } else if showMemoryConnectingFootnote {
+                            Text("Connecting related memories…")
+                                .font(NeurolineMemoryOS.Typography.micro())
+                                .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
                         }
                     }
                     .padding(.top, 2)

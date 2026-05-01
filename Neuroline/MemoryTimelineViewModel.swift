@@ -27,9 +27,11 @@ final class MemoryTimelineViewModel: ObservableObject {
         searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? recentThoughts : searchResults
     }
 
-    func loadRecentThoughts(limit: Int = 20) async {
-        isLoading = true
-        defer { isLoading = false }
+    func loadRecentThoughts(limit: Int = 20, showFullScreenLoader: Bool = true) async {
+        if showFullScreenLoader {
+            isLoading = true
+            defer { isLoading = false }
+        }
 
         do {
             recentThoughts = try await thoughtRepository.fetchRecentThoughts(limit: limit)
@@ -126,13 +128,19 @@ final class MemoryTimelineViewModel: ObservableObject {
     }
 
     private func refreshLinkedCounts(for thoughts: [Thought]) async {
-        var counts: [String: Int] = [:]
-        for thought in thoughts {
-            do {
-                counts[thought.id] = try await memoryLinkRepository.countLinks(for: thought.id)
-            } catch {
-                counts[thought.id] = 0
+        let ids = thoughts.map(\.id)
+        let counts = await withTaskGroup(of: (String, Int).self, returning: [String: Int].self) { group in
+            for id in ids {
+                group.addTask {
+                    let count = (try? await self.memoryLinkRepository.countLinks(for: id)) ?? 0
+                    return (id, count)
+                }
             }
+            var accumulated: [String: Int] = [:]
+            for await pair in group {
+                accumulated[pair.0] = pair.1
+            }
+            return accumulated
         }
         linkedCounts = counts
     }

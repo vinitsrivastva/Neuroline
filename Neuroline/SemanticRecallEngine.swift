@@ -15,28 +15,40 @@ struct SemanticRecallResult {
     let matchQuality: RecallMatchQuality
 }
 
-protocol SemanticRecallEngineProtocol {
+/// Optional hooks so Recall can log embedding / index health (DEBUG only). Does not alter search behavior.
+struct RecallPipelineTelemetryContext {
+    let embeddingService: LocalEmbeddingService
+    let embeddingRepository: ThoughtEmbeddingRepository
+}
+
+protocol SemanticRecallEngineProtocol: Sendable {
     func recall(query: String, limit: Int) async throws -> SemanticRecallResult
 }
 
-final class SemanticRecallEngine: SemanticRecallEngineProtocol {
+final class SemanticRecallEngine: SemanticRecallEngineProtocol, @unchecked Sendable {
     private let vectorSearchService: VectorSearchService
     private let groundedAnswerService: GroundedRecallAnswerService
     private let queryExpansionService: QueryExpansionService
+    private let telemetry: RecallPipelineTelemetryContext?
 
     init(
         vectorSearchService: VectorSearchService,
         groundedAnswerService: GroundedRecallAnswerService,
-        queryExpansionService: QueryExpansionService
+        queryExpansionService: QueryExpansionService,
+        telemetry: RecallPipelineTelemetryContext? = nil
     ) {
         self.vectorSearchService = vectorSearchService
         self.groundedAnswerService = groundedAnswerService
         self.queryExpansionService = queryExpansionService
+        self.telemetry = telemetry
     }
 
     func recall(query: String, limit: Int = 5) async throws -> SemanticRecallResult {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
+            #if DEBUG
+            RecallPipelineDebugLogging.logRecallLinkedMemoriesRendered(strongCount: 0, possibleCount: 0)
+            #endif
             return SemanticRecallResult(
                 query: "",
                 answer: "I couldn’t find enough related memories yet.",
@@ -58,11 +70,14 @@ final class SemanticRecallEngine: SemanticRecallEngineProtocol {
                 engine: .ruleBased
             )
         }
+
         #if DEBUG
-        print("🧠 Recall query original: \(expansion.originalQuery)")
-        print("🧠 Recall query expanded: \(expansion.expandedQuery)")
-        print("🧠 Recall query expansion engine: \(expansion.engine.rawValue)")
-        print("🧠 Recall related terms: \(expansion.relatedTerms.joined(separator: ", "))")
+        RecallPipelineDebugLogging.logRecallQuery(
+            original: expansion.originalQuery,
+            expanded: expansion.expandedQuery,
+            expansionEngine: expansion.engine.rawValue
+        )
+        await logRecallEmbeddingTelemetryIfNeeded()
         #endif
 
         let strongInitial = try await vectorSearchService.searchSimilar(
@@ -70,64 +85,145 @@ final class SemanticRecallEngine: SemanticRecallEngineProtocol {
             limit: limit,
             minimumScore: 0.60
         )
+
+        var relaxedInitial: [VectorSearchResult] = []
         var possibleCandidates: [VectorSearchResult] = []
         if strongInitial.count < 2 {
-            let relaxed = try await vectorSearchService.searchSimilar(query: expansion.expandedQuery, limit: max(limit, 8), minimumScore: 0.50)
-            possibleCandidates = relaxed.filter { $0.score < 0.60 }
+            relaxedInitial = try await vectorSearchService.searchSimilar(
+                query: expansion.expandedQuery,
+                limit: max(limit, 8),
+                minimumScore: 0.50
+            )
+            possibleCandidates = relaxedInitial.filter { $0.score < 0.60 }
         }
 
-        let strongResults = strongInitial
-            .filter { !isLowValueRecallCandidate($0.thought, score: $0.score) }
-            .prefix(3)
-        let possibleResults = possibleCandidates
-            .filter { !isLowValueRecallCandidate($0.thought, score: $0.score) }
-            .prefix(3)
+        let strongFiltered = strongInitial.filter { !isLowValueRecallCandidate($0.thought, score: $0.score) }
+        let possibleFiltered = possibleCandidates.filter { !isLowValueRecallCandidate($0.thought, score: $0.score) }
 
         #if DEBUG
-        let allScores = (strongInitial + possibleCandidates).prefix(5).map { String(format: "%.2f", $0.score) }.joined(separator: ", ")
-        print("🔎 Recall query: \(trimmed)")
-        print("📊 Recall top scores: [\(allScores)]")
-        print("✅ Recall filtered strong=\(strongResults.count) possible=\(possibleResults.count)")
+        let mergedForScores = strongInitial + possibleCandidates
+        let scoreSample = mergedForScores.prefix(10).map(\.score)
+        RecallPipelineDebugLogging.logRecallVectorOutcome(
+            vectorResultsRawCount: strongInitial.count,
+            topScores: scoreSample,
+            filteredStrongCount: strongFiltered.count,
+            filteredPossibleCount: possibleFiltered.count
+        )
+        if !relaxedInitial.isEmpty, strongInitial.count < 2 {
+            print("[Recall] Recall vector results count (relaxed query pass): \(relaxedInitial.count)")
+        }
         #endif
 
-        if !strongResults.isEmpty {
+        let (dedupedStrong, strongDupRemoved) = RecallEvidenceProcessor.dedupeVectorResults(strongFiltered)
+        #if DEBUG
+        RecallPipelineDebugLogging.logRecallDedupPhase(rawCount: strongFiltered.count, duplicatesRemoved: strongDupRemoved)
+        RecallPipelineDebugLogging.logRecallDedupCardsRemoved(count: strongDupRemoved)
+        #endif
+
+        let rankedStrong = RecallEvidenceProcessor.prioritizeForRecall(
+            query: expansion.originalQuery,
+            results: dedupedStrong
+        )
+        let evidenceStrong = Array(rankedStrong.prefix(5))
+
+        if !evidenceStrong.isEmpty {
+            let memorySlice = evidenceStrong
+            #if DEBUG
+            logRecallRetrievedMemories(memorySlice)
+            RecallPipelineDebugLogging.logRecallEvidencePassedToGeneration(
+                count: memorySlice.count,
+                previews: memorySlice.map { ReflectionPipelineDebugLogging.safePreview($0.thought.content, maxLength: 40) }
+            )
+            #endif
             let grounded: GroundedRecallAnswer
             do {
                 grounded = try await groundedAnswerService.generateAnswer(
                     query: expansion.originalQuery,
-                    memories: Array(strongResults)
+                    memories: memorySlice
                 )
             } catch {
                 #if DEBUG
-                print("🧠 Recall grounded answer fallback due to error: \(error.localizedDescription)")
+                print("[Recall] Recall orchestration error (strong path): \(error.localizedDescription)")
                 #endif
-                grounded = GroundedRecallAnswer(
-                    answer: "I found a few related memories around this.",
-                    engine: .ruleBased,
-                    usedThoughtIds: Array(strongResults).map { $0.thought.id }
+                grounded = groundedAnswerService.evidenceBackedAnswer(
+                    query: expansion.originalQuery,
+                    memories: memorySlice,
+                    fallbackReason: "orchestration_error"
                 )
             }
+            #if DEBUG
+            RecallPipelineDebugLogging.logRecallLinkedMemoriesRendered(
+                strongCount: memorySlice.count,
+                possibleCount: 0
+            )
+            #endif
             return SemanticRecallResult(
                 query: expansion.originalQuery,
                 answer: grounded.answer,
                 answerEngine: grounded.engine,
-                memories: Array(strongResults),
+                memories: memorySlice,
                 possibleMemories: [],
                 matchQuality: .strong
             )
         }
 
-        if !possibleResults.isEmpty {
+        let (dedupedPossible, possibleDupRemoved) = RecallEvidenceProcessor.dedupeVectorResults(possibleFiltered)
+        #if DEBUG
+        RecallPipelineDebugLogging.logRecallDedupPhase(rawCount: possibleFiltered.count, duplicatesRemoved: possibleDupRemoved)
+        RecallPipelineDebugLogging.logRecallDedupCardsRemoved(count: possibleDupRemoved)
+        #endif
+
+        let rankedPossible = RecallEvidenceProcessor.prioritizeForRecall(
+            query: expansion.originalQuery,
+            results: dedupedPossible
+        )
+        let possibleDisplay = Array(rankedPossible.prefix(5))
+
+        if !possibleDisplay.isEmpty {
+            let cand = possibleDisplay
+            #if DEBUG
+            logRecallRetrievedMemories(cand)
+            RecallPipelineDebugLogging.logRecallEvidencePassedToGeneration(
+                count: cand.count,
+                previews: cand.map { ReflectionPipelineDebugLogging.safePreview($0.thought.content, maxLength: 40) }
+            )
+            #endif
+            let grounded: GroundedRecallAnswer
+            do {
+                grounded = try await groundedAnswerService.generateAnswer(
+                    query: expansion.originalQuery,
+                    memories: cand
+                )
+            } catch {
+                #if DEBUG
+                print("[Recall] Recall orchestration error (possible path): \(error.localizedDescription)")
+                #endif
+                grounded = groundedAnswerService.evidenceBackedAnswer(
+                    query: expansion.originalQuery,
+                    memories: cand,
+                    fallbackReason: "orchestration_error_possible"
+                )
+            }
+            #if DEBUG
+            RecallPipelineDebugLogging.logRecallLinkedMemoriesRendered(
+                strongCount: 0,
+                possibleCount: cand.count
+            )
+            #endif
             return SemanticRecallResult(
                 query: expansion.originalQuery,
-                answer: "I found a few possible matches, but nothing strongly related yet.",
-                answerEngine: .ruleBased,
+                answer: grounded.answer,
+                answerEngine: grounded.engine,
                 memories: [],
-                possibleMemories: Array(possibleResults),
+                possibleMemories: possibleDisplay,
                 matchQuality: .possible
             )
         }
 
+        #if DEBUG
+        RecallPipelineDebugLogging.logRecallRetrieval(retrievedMemoryCount: 0, memoryIds: [], previews40: [])
+        RecallPipelineDebugLogging.logRecallLinkedMemoriesRendered(strongCount: 0, possibleCount: 0)
+        #endif
         return SemanticRecallResult(
             query: expansion.originalQuery,
             answer: "I couldn’t find enough related memories yet.",
@@ -138,24 +234,44 @@ final class SemanticRecallEngine: SemanticRecallEngineProtocol {
         )
     }
 
-    private func excerpt(_ text: String, limit: Int = 120) -> String {
-        let cleaned = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard cleaned.count > limit else { return cleaned }
-        let end = cleaned.index(cleaned.startIndex, offsetBy: limit)
-        return String(cleaned[..<end]) + "..."
+    #if DEBUG
+    private func logRecallEmbeddingTelemetryIfNeeded() async {
+        guard let t = telemetry else {
+            print("[Recall] Recall embedding engine: unavailable (telemetry not configured)")
+            print("[Recall] Recall embedding dimensions: 0")
+            print("[Recall] Recall stored embeddings count: 0")
+            print("[Recall] Recall vector search used: false")
+            return
+        }
+        do {
+            try await t.embeddingService.prepare()
+        } catch {
+            print("[Recall] Recall embedding prepare failed: \(error.localizedDescription)")
+        }
+        let label = ReflectionPipelineDebugLogging.embeddingEngineLabel(forStoredModel: t.embeddingService.modelIdentifier)
+        var count = (try? await t.embeddingRepository.fetchAllEmbeddings(model: t.embeddingService.modelIdentifier))?.count ?? 0
+        if count == 0 {
+            count = (try? await t.embeddingRepository.fetchAllEmbeddings(model: nil))?.count ?? 0
+        }
+        let dims = t.embeddingService.dimensions
+        RecallPipelineDebugLogging.logRecallEmbeddingTelemetry(
+            embeddingEngine: label,
+            dimensions: dims,
+            storedEmbeddingsCount: count,
+            vectorSearchUsed: count > 0
+        )
     }
 
-    private func relativeDate(_ date: Date) -> String {
-        let interval = Date().timeIntervalSince(date)
-        if interval < 120 { return "just now" }
-        if interval < 3600 { return "a few minutes ago" }
-        if Calendar.current.isDateInToday(date) { return "earlier today" }
-        if Calendar.current.isDateInYesterday(date) { return "yesterday" }
-        if interval < 7 * 24 * 3600 { return "last week" }
-        let formatter = DateFormatter()
-        formatter.dateStyle = .medium
-        return formatter.string(from: date)
+    private func logRecallRetrievedMemories(_ memories: [VectorSearchResult]) {
+        let ids = memories.map { $0.thought.id }
+        let previews = memories.map { ReflectionPipelineDebugLogging.safePreview($0.thought.content, maxLength: 40) }
+        RecallPipelineDebugLogging.logRecallRetrieval(
+            retrievedMemoryCount: memories.count,
+            memoryIds: ids,
+            previews40: previews
+        )
     }
+    #endif
 
     private func isLowValueRecallCandidate(_ thought: Thought, score: Float) -> Bool {
         let text = thought.content.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)

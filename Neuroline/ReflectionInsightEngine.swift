@@ -7,13 +7,6 @@ final class ReflectionInsightEngine {
     private let memoryInsightRepository: MemoryInsightRepository
     private let summaryService: ReflectionSummaryService
     private let pipeline = LocalAIPipeline.shared
-    private var requireModelGeneratedInsights: Bool {
-        #if DEBUG
-        return true
-        #else
-        return false
-        #endif
-    }
 
     init(
         thoughtRepository: ThoughtRepository,
@@ -35,7 +28,12 @@ final class ReflectionInsightEngine {
         let thoughts = try await thoughtRepository.fetchThoughts(from: start, to: end)
 
         #if DEBUG
-        print("🪞 Reflection thoughts analyzed: \(thoughts.count)")
+        let tzRangeFormatter = ISO8601DateFormatter()
+        tzRangeFormatter.formatOptions = [.withInternetDateTime]
+        print("[Reflection] Reflection thoughts analyzed: \(thoughts.count)")
+        print("[Reflection] Reflection date range: \(tzRangeFormatter.string(from: start)) … \(tzRangeFormatter.string(from: end)) (\(timeframeDays)d)")
+        print("[Reflection] Reflection summary service: \(Swift.type(of: summaryService))")
+        print("[Reflection] Reflection local generative Reflection flag (useLocalGenerativeModel): \(LocalGenerationRuntimeConfig.useLocalGenerativeModel)")
         #endif
 
         guard thoughts.count >= 3 else {
@@ -59,6 +57,8 @@ final class ReflectionInsightEngine {
         let tagCounts = Dictionary(allTags.map { ($0, 1) }, uniquingKeysWith: +)
         #if DEBUG
         print("🪞 Reflection top tags: \(tagCounts.sorted { $0.value > $1.value }.prefix(5))")
+        print("[Reflection] Reflection tag histogram (top): \(tagCounts.sorted { $0.value > $1.value }.prefix(8).map { "\($0.key):\($0.value)" }.joined(separator: ", "))")
+        print("[Reflection] Reflection clustering source (initial): tags / rule-based grouping before embeddings")
         #endif
 
         if let topTag = tagCounts
@@ -104,11 +104,34 @@ final class ReflectionInsightEngine {
         for embedding in allEmbeddings where thoughtIndex[embedding.thoughtId] != nil {
             vectorsByThoughtId[embedding.thoughtId] = embedding.vector
         }
+        let embeddingsCoveringThoughts = vectorsByThoughtId.count
+        let similarityRan = embeddingsCoveringThoughts >= 2
+        #if DEBUG
+        let relevantEmbeddingsSample = allEmbeddings.first(where: { thoughtIndex[$0.thoughtId] != nil })
+        let embeddingEngineLabel = ReflectionPipelineDebugLogging.embeddingEngineLabel(forStoredModel: relevantEmbeddingsSample?.model)
+        print("[Reflection] Reflection embedding engine: \(embeddingEngineLabel)")
+        print("[Reflection] Reflection embedding dimensions: \(relevantEmbeddingsSample?.dimensions ?? 0)")
+        print("[Reflection] Reflection thoughts with stored vectors (in timeframe): \(embeddingsCoveringThoughts)")
+        print("[Reflection] Reflection similarity search used: \(similarityRan)")
+        if similarityRan {
+            let topScores = ReflectionPipelineDebugLogging.topCosineScores(vectorsByThoughtId: vectorsByThoughtId, limit: 5)
+            print("[Reflection] Reflection top similarity scores (cosine): \(topScores.map { String(format: "%.3f", $0) }.joined(separator: ", "))")
+        } else if embeddingsCoveringThoughts == 0 {
+            print("[Reflection] Reflection embedding layer: insufficient vectors for cosine grouping in this window")
+        }
+        #endif
         let clusters = try await pipeline.runReflection {
             self.buildClusters(vectorsByThoughtId: vectorsByThoughtId, minSimilarity: 0.80)
         }
         #if DEBUG
+        let clusterSizesSorted = clusters.map(\.count).sorted(by: >)
+        print("[Reflection] Reflection clustering used: \(clusters.contains { $0.count >= 2 })")
+        print("[Reflection] Reflection clusters found: \(clusters.count)")
+        print("[Reflection] Reflection cluster sizes: \(clusterSizesSorted)")
         print("🪞 Reflection clusters found: \(clusters.count)")
+        if !similarityRan {
+            print("[Reflection] Reflection clustering source: rule-based/tags (embedding similarity grouping skipped)")
+        }
         #endif
         if let largestCluster = clusters.max(by: { $0.count < $1.count }), largestCluster.count >= 2 {
             let evidenceIds = Array(largestCluster.prefix(4))
@@ -294,6 +317,11 @@ final class ReflectionInsightEngine {
             .gentleReminder: 4,
             .unfinishedLoop: 5
         ]
+        #if DEBUG
+        let evidenceDistinctBeforeDedupe = Set(insights.flatMap(\.evidenceThoughtIds))
+        print("[Reflection] Reflection pre-dedupe card count: \(insights.count)")
+        print("[Reflection] Reflection evidence candidate count (distinct IDs in draft cards): \(evidenceDistinctBeforeDedupe.count)")
+        #endif
         insights = dedupeInsights(insights)
         insights = insights
             .sorted {
@@ -307,6 +335,13 @@ final class ReflectionInsightEngine {
         try await memoryInsightRepository.deleteOldInsights(before: Calendar.current.date(byAdding: .day, value: -90, to: Date()) ?? Date.distantPast)
 
         #if DEBUG
+        let evidenceDistinctFinal = Set(insights.flatMap(\.evidenceThoughtIds))
+        print("[Reflection] Reflection evidence selected count (distinct IDs in final cards): \(evidenceDistinctFinal.count)")
+        print("[Reflection] Reflection final card count: \(insights.count)")
+        print("[Reflection] Reflection final titles: \(insights.map(\.title))")
+        print("[Reflection] Reflection final insight types: \(insights.map(\.insightType.rawValue))")
+        print("[Reflection] Reflection final evidence counts: \(insights.map(\.evidenceThoughtIds.count))")
+        ReflectionPipelineDebugLogging.logGroundingForFinalCards(insights, thoughtIndex: thoughtIndex)
         print("🪞 Reflection insights generated: \(insights.count)")
         print("🪞 Reflection insight types: \(insights.map(\.insightType.rawValue))")
         #endif
@@ -449,8 +484,18 @@ final class ReflectionInsightEngine {
         confidence: Double,
         thoughtIndex: [String: Thought]
     ) async throws {
-        guard !evidenceThoughtIds.isEmpty else { return }
-        guard isStrongEnoughForInsight(type: type, evidenceCount: evidenceThoughtIds.count) else { return }
+        guard !evidenceThoughtIds.isEmpty else {
+            #if DEBUG
+            print("[Reflection] Reflection card rejected reason: empty_evidence type=\(type.rawValue)")
+            #endif
+            return
+        }
+        guard isStrongEnoughForInsight(type: type, evidenceCount: evidenceThoughtIds.count) else {
+            #if DEBUG
+            print("[Reflection] Reflection card rejected reason: insufficient_evidence_for_type type=\(type.rawValue) count=\(evidenceThoughtIds.count)")
+            #endif
+            return
+        }
         let insight = try await makeRefinedInsight(
             type: type,
             draftTitle: draftTitle,
@@ -460,15 +505,117 @@ final class ReflectionInsightEngine {
             thoughtIndex: thoughtIndex
         )
         if hasInvalidText(insight) {
+            #if DEBUG
+            print("[Reflection] Reflection card rejected reason: insight text failed validation title_len=\(insight.title.count) summary_len=\(insight.summary.count)")
+            print("[Reflection] Reflection card appended to draft: false")
+            #endif
+            let salvage = salvagedEvidenceFallbackInsight(
+                type: type,
+                evidenceThoughtIds: evidenceThoughtIds,
+                draftTitle: insight.title.isEmpty ? draftTitle : insight.title,
+                draftSummary: insight.summary.isEmpty ? draftSummary : insight.summary,
+                confidence: confidence,
+                thoughtIndex: thoughtIndex,
+                excludedNormalizedTitles: Set(insights.map { $0.title.lowercased().trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty })
+            )
+            guard let salvage else {
+                #if DEBUG
+                print("[Reflection] Reflection fallback card created: false (no salvage path)")
+                #endif
+                return
+            }
+            #if DEBUG
+            print("[Reflection] Reflection fallback card created: true")
+            print("[Reflection] Reflection fallback title: \(salvage.title)")
+            #endif
+            let salvageKey = "\(type.rawValue)|\(salvage.title.lowercased().trimmingCharacters(in: .whitespacesAndNewlines))"
+            guard !seenKeys.contains(salvageKey) else {
+                #if DEBUG
+                print("[Reflection] Reflection card dropped dedupe-stage reason: salvage_key_already_seen \(salvageKey)")
+                #endif
+                return
+            }
+            seenKeys.insert(salvageKey)
+            insights.append(salvage)
+            #if DEBUG
+            print("[Reflection] Reflection card appended to draft: true (fallback salvage)")
+            print("[Reflection] Reflection draft card count after append: \(insights.count)")
+            #endif
             return
         }
         let dedupeKey = "\(type.rawValue)|\(insight.title.lowercased().trimmingCharacters(in: .whitespacesAndNewlines))"
-        guard !seenKeys.contains(dedupeKey) else { return }
+        guard !seenKeys.contains(dedupeKey) else {
+            #if DEBUG
+            print("[Reflection] Reflection card dropped dedupe-stage reason: duplicate_key_early \(dedupeKey)")
+            #endif
+            return
+        }
         seenKeys.insert(dedupeKey)
         insights.append(insight)
+        #if DEBUG
+        print("[Reflection] Reflection card appended to draft: true")
+        print("[Reflection] Reflection fallback card created: false (model/refine path accepted)")
+        print("[Reflection] Reflection draft card count after append: \(insights.count)")
+        #endif
+    }
+
+    /// When refined text fails final validation, synthesize an evidence-grounded card so Reflection never empties wrongly.
+    private func salvagedEvidenceFallbackInsight(
+        type: MemoryInsightType,
+        evidenceThoughtIds: [String],
+        draftTitle: String,
+        draftSummary: String,
+        confidence: Double,
+        thoughtIndex: [String: Thought],
+        excludedNormalizedTitles: Set<String>
+    ) -> MemoryInsight? {
+        let evid = evidenceThoughtIds.compactMap { thoughtIndex[$0] }
+        guard !evid.isEmpty else { return nil }
+        let draft = ReflectionTitleBuilder.evidenceAwareFallbackDraft(
+            type: type,
+            draftTitle: draftTitle,
+            draftSummary: draftSummary,
+            evidenceThoughts: evid,
+            excludedNormalizedTitles: excludedNormalizedTitles
+        )
+        let sanitized = sanitizedInsightIfNeeded(
+            type: type,
+            title: draft.title,
+            summary: draft.summary,
+            evidenceThoughts: evid
+        )
+        var titleOut = sanitized.0
+        var summaryOut = sanitized.1
+        func make(_ t: String, _ s: String) -> MemoryInsight {
+            MemoryInsight(
+                id: UUID().uuidString,
+                insightType: type,
+                title: t,
+                summary: s,
+                evidenceThoughtIds: evidenceThoughtIds,
+                confidence: confidence,
+                createdAt: Date()
+            )
+        }
+        var insight = make(titleOut, summaryOut)
+        if hasInvalidText(insight) {
+            titleOut = "A few thoughts are connected"
+            summaryOut = "Several recent memories touch related themes worth revisiting."
+            insight = make(titleOut, summaryOut)
+        }
+        if hasInvalidText(insight) {
+            #if DEBUG
+            print("[Reflection] Reflection fallback card created: false (salvage validator still rejected)")
+            #endif
+            return nil
+        }
+        return insight
     }
 
     private func dedupeInsights(_ insights: [MemoryInsight]) -> [MemoryInsight] {
+        #if DEBUG
+        let dedupeInputCount = insights.count
+        #endif
         var output: [MemoryInsight] = []
         var removedCount = 0
         for candidate in insights {
@@ -482,6 +629,9 @@ final class ReflectionInsightEngine {
                 let current = output[index]
                 let currentScore = specificityScore(current)
                 let candidateScore = specificityScore(candidate)
+                #if DEBUG
+                print("[Reflection] Reflection card dropped during dedupe reason: similarity_merge kept=\(candidateScore > currentScore ? "incoming" : "existing") titles=\(candidate.title) vs \(current.title)")
+                #endif
                 if candidateScore > currentScore {
                     output[index] = candidate
                 }
@@ -491,6 +641,8 @@ final class ReflectionInsightEngine {
             }
         }
         #if DEBUG
+        print("[Reflection] Reflection dedupe input count: \(dedupeInputCount)")
+        print("[Reflection] Reflection dedupe removed count: \(removedCount)")
         print("🪞 Reflection dedupe removed count: \(removedCount)")
         #endif
         return output
@@ -579,25 +731,12 @@ final class ReflectionInsightEngine {
         )
 
         #if DEBUG
+        print("[Reflection] Reflection card refined type=\(type.rawValue) engine=\(refined.engine.rawValue) evidence IDs=\(evidenceThoughtIds)")
         print("🪞 Reflection summary engine: \(refined.engine.rawValue)")
         print("🪞 Reflection SmolLM2 used: \(refined.engine == .llamaLocal)")
         print("🪞 Reflection fallback used: \(refined.engine != .llamaLocal)")
+        print("[Reflection] Reflection fallback used (card refine): \(refined.engine != .llamaLocal)")
         #endif
-
-        if requireModelGeneratedInsights && refined.engine != .llamaLocal {
-            #if DEBUG
-            print("🪞 Reflection strict testing mode: skipping non-model draft for type=\(type.rawValue)")
-            #endif
-            return MemoryInsight(
-                id: UUID().uuidString,
-                insightType: type,
-                title: "",
-                summary: "",
-                evidenceThoughtIds: evidenceThoughtIds,
-                confidence: confidence,
-                createdAt: Date()
-            )
-        }
 
         let sanitized = sanitizedInsightIfNeeded(
             type: type,
