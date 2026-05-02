@@ -7,10 +7,11 @@ struct AppLaunchRootView: View {
     @State private var splashDone = false
     @State private var onboardingDone = false
     @State private var planSelectionDone = false
+    @ObservedObject private var remoteConfig = RemoteConfigService.shared
+    @State private var showSoftUpdatePrompt = false
 
     // Persisted: plan selection is shown exactly once — after the user's first onboarding.
     @AppStorage("neuroline.hasCompletedPlanChoice") private var hasCompletedPlanChoice = false
-
     var body: some View {
         ZStack {
             // Main app — shown after full flow completes
@@ -49,10 +50,26 @@ struct AppLaunchRootView: View {
                 .transition(.opacity)
                 .zIndex(3)
             }
+
+            if AppVersionChecker.shouldForceUpdate(config: remoteConfig.config) {
+                ForceUpdateBlockingView(storeURLString: remoteConfig.config.appStoreURL)
+                    .transition(.opacity)
+                    .zIndex(5000)
+            }
         }
         .animation(.easeInOut(duration: 0.3), value: splashDone)
         .animation(.easeInOut(duration: 0.3), value: onboardingDone)
         .animation(.easeInOut(duration: 0.3), value: planSelectionDone)
+        .onAppear {
+            CrashReportingService.shared.setOnboardingCompleted(UserDefaults.standard.bool(forKey: OnboardingStateStore.key))
+            reconcileUpdatePromptVisibility()
+        }
+        .onChange(of: remoteConfig.config) { _, _ in reconcileUpdatePromptVisibility() }
+        .sheet(isPresented: $showSoftUpdatePrompt) {
+            SoftUpdatePromptSheet(storeURLString: remoteConfig.config.appStoreURL) {
+                showSoftUpdatePrompt = false
+            }
+        }
     }
 
     private func completePlanSelection() {
@@ -60,6 +77,14 @@ struct AppLaunchRootView: View {
         withAnimation(.easeInOut(duration: 0.35)) {
             planSelectionDone = true
         }
+    }
+
+    private func reconcileUpdatePromptVisibility() {
+        guard !AppVersionChecker.shouldForceUpdate(config: remoteConfig.config) else {
+            showSoftUpdatePrompt = false
+            return
+        }
+        showSoftUpdatePrompt = SoftUpdateDismissStore.offerSoft(config: remoteConfig.config)
     }
 }
 

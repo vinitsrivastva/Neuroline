@@ -101,6 +101,12 @@ final class SQLiteThoughtRepository: ThoughtRepository {
         return ids.compactMap { byId[$0] }
     }
 
+    func countThoughts() async throws -> Int {
+        try await runRead { db in
+            try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM thoughts") ?? 0
+        }
+    }
+
     func fetchRecentThoughts(limit: Int) async throws -> [Thought] {
         try await runRead { db in
             let rows = try Row.fetchAll(

@@ -24,6 +24,16 @@ final class LlamaReflectionSummaryService: ReflectionSummaryService {
         draftSummary: String,
         evidenceThoughts: [Thought]
     ) async throws -> MemoryInsightDraft {
+        if await MainActor.run(body: { RemoteConfigService.shared.config.killReflectionGeneration }) {
+            CrashReportingService.shared.log("reflection_generation_killed_remote")
+            return try await fallback.refineInsight(
+                type: type,
+                draftTitle: draftTitle,
+                draftSummary: draftSummary,
+                evidenceThoughts: evidenceThoughts
+            )
+        }
+
         let evidence = buildShortEvidenceBullets(from: evidenceThoughts)
         let tags = evidenceThoughts.flatMap(\.tags).map { $0.lowercased() }
         let repeatedWords = repeatedWords(in: evidenceThoughts)
@@ -39,7 +49,7 @@ final class LlamaReflectionSummaryService: ReflectionSummaryService {
         )
         let prompt = """
         You summarize one gentle reflection insight for a private offline memory notebook.
-        Use only the evidence memories below — do not invent details.
+        Use only the evidence memories below — do not invent details, names, places, or scenes.
         Return one JSON object and nothing outside it: no Markdown, code fences, or commentary before/after.
 
         Output shape (conceptual — write your own real words, never copy instructional text):
@@ -152,7 +162,7 @@ final class LlamaReflectionSummaryService: ReflectionSummaryService {
         evidenceThoughts: [Thought],
         theme: ReflectionTheme
     ) async throws -> MemoryInsightDraft? {
-        let firstAttempt = parse(raw, type: type, theme: theme)
+            let firstAttempt = parse(raw, type: type, theme: theme, evidenceThoughts: evidenceThoughts)
         if let parsed = firstAttempt.result {
             return parsed
         }
@@ -184,7 +194,7 @@ final class LlamaReflectionSummaryService: ReflectionSummaryService {
         #if DEBUG
         print("🪞 Reflection repair output length: \(repaired.count)")
         #endif
-        let repairedAttempt = parse(repaired, type: type, theme: theme)
+        let repairedAttempt = parse(repaired, type: type, theme: theme, evidenceThoughts: evidenceThoughts)
         if let parsed = repairedAttempt.result {
             #if DEBUG
             print("[Reflection] Reflection JSON repair succeeded: true")
@@ -229,7 +239,7 @@ final class LlamaReflectionSummaryService: ReflectionSummaryService {
         }
     }
 
-    private func parse(_ raw: String, type: MemoryInsightType, theme: ReflectionTheme) -> ParseAttempt {
+    private func parse(_ raw: String, type: MemoryInsightType, theme: ReflectionTheme, evidenceThoughts: [Thought]) -> ParseAttempt {
         guard let extracted = LLMJSONExtractor.extractJSONObject(from: raw) else {
             #if DEBUG
             print("[Reflection] Reflection JSON extraction success: false")
@@ -294,6 +304,16 @@ final class LlamaReflectionSummaryService: ReflectionSummaryService {
               ReflectionInsightValidator.isValidSummary(finalSummary, type: type) else {
             #if DEBUG
             print("[Reflection] Reflection fallback reason (parse path): validator rejection")
+            #endif
+            return .failure(.validationFailed)
+        }
+        guard ReflectionInsightValidator.isEvidenceGrounded(
+            title: finalTitle,
+            summary: finalSummary,
+            evidenceThoughts: evidenceThoughts
+        ) else {
+            #if DEBUG
+            print("[Reflection] Reflection fallback reason (parse path): evidence not grounded in saved memories")
             #endif
             return .failure(.validationFailed)
         }

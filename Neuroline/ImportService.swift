@@ -1,5 +1,19 @@
 import Foundation
 
+enum ImportAccessError: LocalizedError {
+    case temporarilyUnavailable
+    case freeTierThoughtCap
+
+    var errorDescription: String? {
+        switch self {
+        case .temporarilyUnavailable:
+            return "This feature is temporarily unavailable. Please update Neuroline or try again later."
+        case .freeTierThoughtCap:
+            return "You’ve reached the Free Starter memory space. Upgrade to import more thoughts."
+        }
+    }
+}
+
 protocol ImportService {
     func previewImport(text: String, source: ImportSource) async throws -> ImportPreviewResult
     func importSelectedDrafts(_ drafts: [ImportedThoughtDraft]) async throws -> ImportCommitResult
@@ -33,6 +47,8 @@ final class LocalImportService: ImportService {
     }
 
     func previewImport(text: String, source: ImportSource) async throws -> ImportPreviewResult {
+        try await gateImport()
+
         var result = try await parser.parse(text: text, source: source)
         var drafts: [ImportedThoughtDraft] = []
         for draft in result.drafts {
@@ -56,7 +72,23 @@ final class LocalImportService: ImportService {
     }
 
     func importSelectedDrafts(_ drafts: [ImportedThoughtDraft]) async throws -> ImportCommitResult {
+        try await gateImport()
+
         let selected = drafts.filter(\.selected)
+
+        let isPro = await MainActor.run { UserDefaults.standard.bool(forKey: "neuroline.isPro") }
+        let cfg = await MainActor.run { RemoteConfigService.shared.config }
+        let existingCount = try await thoughtRepository.countThoughts()
+        if !PlanLimitsProvider.canCommitImport(
+            existingThoughtCount: existingCount,
+            importCount: selected.count,
+            isPro: isPro,
+            config: cfg
+        ) {
+            CrashReportingService.shared.log("import_blocked_thought_quota")
+            throw ImportAccessError.freeTierThoughtCap
+        }
+
         let recent = try await thoughtRepository.fetchRecentThoughts(limit: 1000)
         let existingNormalized = Set(recent.map { normalizeContent($0.content) })
 
@@ -93,6 +125,18 @@ final class LocalImportService: ImportService {
         #endif
         NotificationCenter.default.post(name: .thoughtsDidChange, object: nil)
         return ImportCommitResult(importedCount: importedIds.count, skippedCount: skipped, importedThoughtIds: importedIds)
+    }
+
+    private func gateImport() async throws {
+        let cfg = await MainActor.run { RemoteConfigService.shared.config }
+        guard cfg.featureImportEnabled else {
+            CrashReportingService.shared.log("import_gated_remote_feature_off")
+            throw ImportAccessError.temporarilyUnavailable
+        }
+        guard !cfg.killImportProcessing else {
+            CrashReportingService.shared.log("import_gated_kill_switch")
+            throw ImportAccessError.temporarilyUnavailable
+        }
     }
 
     private func normalizeContent(_ value: String) -> String {

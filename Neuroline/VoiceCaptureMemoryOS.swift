@@ -7,6 +7,7 @@ import SwiftUI
 struct VoiceCaptureMemoryOS: View {
     @StateObject private var viewModel: VoiceCaptureViewModel
     @StateObject private var appearanceManager = AppearanceManager.shared
+    @ObservedObject private var rc = RemoteConfigService.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var showImportSheet = false
@@ -27,25 +28,39 @@ struct VoiceCaptureMemoryOS: View {
 
                     Spacer(minLength: NeurolineMemoryOS.Spacing.xxl)
 
-                    // Central orb — the only capture trigger
-                    captureOrbButton
+                    if rc.config.featureVoiceCaptureEnabled {
+                        // Central orb — the only capture trigger
+                        captureOrbButton
 
-                    orbHintLabel
-                        .padding(.top, NeurolineMemoryOS.Spacing.md)
-
-                    Spacer(minLength: NeurolineMemoryOS.Spacing.xl)
-
-                    stateCard
-                        .padding(.horizontal, NeurolineMemoryOS.Spacing.xl)
-
-                    if viewModel.state == .transcribed {
-                        postCaptureActions
-                            .padding(.horizontal, NeurolineMemoryOS.Spacing.xl)
+                        orbHintLabel
                             .padding(.top, NeurolineMemoryOS.Spacing.md)
-                            .transition(.move(edge: .bottom).combined(with: .opacity))
-                    }
 
-                    Spacer(minLength: NeurolineMemoryOS.Spacing.lg)
+                        Spacer(minLength: NeurolineMemoryOS.Spacing.xl)
+
+                        stateCard
+                            .padding(.horizontal, NeurolineMemoryOS.Spacing.xl)
+
+                        if viewModel.state == .transcribed {
+                            postCaptureActions
+                                .padding(.horizontal, NeurolineMemoryOS.Spacing.xl)
+                                .padding(.top, NeurolineMemoryOS.Spacing.md)
+                                .transition(.move(edge: .bottom).combined(with: .opacity))
+                        }
+
+                        Spacer(minLength: NeurolineMemoryOS.Spacing.lg)
+                    } else {
+                        FeatureTemporarilyUnavailableView()
+                            .padding(.top, NeurolineMemoryOS.Spacing.lg)
+
+                        Text("You can still add thoughts privately with Write or Paste below.")
+                            .font(NeurolineMemoryOS.Typography.caption())
+                            .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, NeurolineMemoryOS.Spacing.xl)
+                            .padding(.top, NeurolineMemoryOS.Spacing.sm)
+
+                        Spacer(minLength: NeurolineMemoryOS.Spacing.lg)
+                    }
 
                     if showSecondaryTray {
                         secondaryInputTray
@@ -60,7 +75,10 @@ struct VoiceCaptureMemoryOS: View {
             }
         }
         .preferredColorScheme(appearanceManager.currentMode.colorScheme)
-        .task { viewModel.onAppear() }
+        .task {
+            guard rc.config.featureVoiceCaptureEnabled else { return }
+            viewModel.onAppear()
+        }
         .sheet(isPresented: $viewModel.isTypedCapturePresented) {
             TypedThoughtCaptureView()
                 .presentationDetents([.medium, .large])
@@ -416,6 +434,10 @@ struct VoiceCaptureMemoryOS: View {
         }
     }
 
+    private var importTrayAllowed: Bool {
+        rc.config.featureImportEnabled && !rc.config.killImportProcessing
+    }
+
     private var secondaryInputTray: some View {
         VStack(spacing: NeurolineMemoryOS.Spacing.md) {
             HStack {
@@ -433,8 +455,10 @@ struct VoiceCaptureMemoryOS: View {
                 inputPill(icon: "doc.on.clipboard", label: "Paste") {
                     viewModel.typeInstead()
                 }
-                inputPill(icon: "tray.and.arrow.down", label: "Import") {
-                    showImportSheet = true
+                if importTrayAllowed {
+                    inputPill(icon: "tray.and.arrow.down", label: "Import") {
+                        showImportSheet = true
+                    }
                 }
             }
         }

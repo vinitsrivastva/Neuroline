@@ -36,16 +36,31 @@ enum UpgradeSource {
         }
     }
 
-    var subtitle: String {
+    func contextualSubtitle(config: AppRemoteConfig) -> String {
+        let limits = PlanLimitsProvider.effectiveLimits(from: config)
         switch self {
         case .general:
             return "Upgrade to recall more, reflect deeper, and keep building without limits."
         case .recallLimit:
-            return "Free Starter includes 1 memory recall per day. Pro gives unlimited recall from your private memory layer."
+            let r = limits.recallPerDay
+            if r <= 0 {
+                return "Free Starter recall is limited. Pro gives unlimited recall from your private memory layer."
+            }
+            let daily = r == 1 ? "1 memory recall per day" : "\(r) memory recalls per day"
+            return "Free Starter includes \(daily). Pro gives unlimited recall from your private memory layer."
         case .reflectionLimit:
-            return "See longer-term patterns, connected threads, and unlimited reflection refreshes."
+            let w = limits.reflectionRefreshesPerWeek
+            if w <= 0 {
+                return "Unlock longer-term patterns, connected threads, and unlimited reflection refreshes."
+            }
+            let weekly = w == 1 ? "1 reflection refresh per week" : "\(w) reflection refreshes per week"
+            return "Free Starter includes \(weekly). Pro unlocks deeper reflection and unlimited refreshes."
         case .thoughtLimit:
-            return "Free Starter is limited to 20 thoughts. Pro gives you unlimited capture."
+            let maxT = limits.maxThoughts
+            if maxT <= 0 {
+                return "Keep building your private memory with Pro."
+            }
+            return "Free Starter is limited to \(maxT) thoughts. Pro gives you unlimited capture."
         case .importLimit:
             return "Pro lets you import old notes and build a richer memory timeline."
         }
@@ -67,6 +82,7 @@ struct NeurolineProView: View {
 
     @StateObject private var vm = SubscriptionViewModel()
     @StateObject private var appearanceManager = AppearanceManager.shared
+    @ObservedObject private var remoteConfig = RemoteConfigService.shared
     @AppStorage("neuroline.isPro") private var isPro = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dismiss) private var dismiss
@@ -102,6 +118,13 @@ struct NeurolineProView: View {
         .preferredColorScheme(appearanceManager.currentMode.colorScheme)
         .onAppear {
             vm.loadProductsAndCustomerInfo()
+
+            if mode == .onboardingChoice, !remoteConfig.config.freeStarterEnabled {
+                onboardingSelection = .pro
+            }
+            if !remoteConfig.config.showYearlyPlan, vm.selectedBilling == .yearly {
+                vm.selectedBilling = .monthly
+            }
 
             DispatchQueue.main.async {
                 withAnimation(reduceMotion ? .none : .spring(response: 0.72, dampingFraction: 0.86)) {
@@ -238,7 +261,7 @@ struct NeurolineProView: View {
                 .foregroundStyle(NeurolineMemoryOS.Colors.textPrimary)
                 .multilineTextAlignment(.center)
 
-            Text(upgradeSource.subtitle)
+            Text(upgradeSource.contextualSubtitle(config: remoteConfig.config))
                 .font(NeurolineMemoryOS.Typography.body())
                 .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
                 .multilineTextAlignment(.center)
@@ -251,7 +274,7 @@ struct NeurolineProView: View {
         .offset(y: appeared ? 0 : 16)
         .animation(reduceMotion ? .none : .spring(response: 0.68, dampingFraction: 0.84), value: appeared)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(upgradeSource.title). \(upgradeSource.subtitle)")
+        .accessibilityLabel("\(upgradeSource.title). \(upgradeSource.contextualSubtitle(config: remoteConfig.config))")
     }
 
     // MARK: - Main Content (mode-branching)
@@ -271,7 +294,7 @@ struct NeurolineProView: View {
 
         proCardSection
 
-        if mode == .onboardingChoice {
+        if mode == .onboardingChoice, remoteConfig.config.freeStarterEnabled {
             freeStarterCard
                 .padding(.top, NeurolineMemoryOS.Spacing.md)
                 .opacity(appeared ? 1 : 0)
@@ -435,9 +458,15 @@ struct NeurolineProView: View {
 
     // MARK: - Billing Toggle
 
+    private var visibleBillingOptions: [SubscriptionViewModel.BillingOption] {
+        remoteConfig.config.showYearlyPlan
+            ? SubscriptionViewModel.BillingOption.allCases
+            : [.monthly]
+    }
+
     private var billingToggle: some View {
         HStack(spacing: 0) {
-            ForEach(SubscriptionViewModel.BillingOption.allCases) { option in
+            ForEach(visibleBillingOptions) { option in
                 let isSelected = vm.selectedBilling == option
                 Button {
                     if !reduceMotion { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
@@ -604,19 +633,19 @@ struct NeurolineProView: View {
                 columns: [GridItem(.flexible()), GridItem(.flexible())],
                 spacing: NeurolineMemoryOS.Spacing.sm
             ) {
-                ForEach(FreeFeature.allCases, id: \.self) { feature in
+                ForEach(PlanLimitsProvider.starterMarketingLines(config: remoteConfig.config), id: \.self) { line in
                     HStack(spacing: 5) {
                         Image(systemName: "checkmark")
                             .font(.neurolineRounded(9, weight: .bold))
                             .foregroundStyle(NeurolineMemoryOS.Colors.memoryBlue)
-                        Text(feature.rawValue)
+                        Text(line)
                             .font(.neurolineRounded(11.5, weight: .medium))
                             .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
                             .lineLimit(2)
                         Spacer(minLength: 0)
                     }
                     .accessibilityElement(children: .combine)
-                    .accessibilityLabel(feature.rawValue)
+                    .accessibilityLabel(line)
                 }
             }
             .padding(NeurolineMemoryOS.Spacing.lg)

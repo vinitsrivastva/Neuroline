@@ -113,6 +113,10 @@ private struct FakeThoughtRepository: ThoughtRepository {
         return ids.compactMap { map[$0] }
     }
 
+    func countThoughts() async throws -> Int {
+        thoughts.count
+    }
+
     func fetchRecentThoughts(limit: Int) async throws -> [Thought] {
         Array(thoughts.prefix(limit))
     }

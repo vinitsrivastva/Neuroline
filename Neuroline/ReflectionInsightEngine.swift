@@ -430,7 +430,14 @@ final class ReflectionInsightEngine {
         let cleanSummary = ReflectionInsightValidator.cleanSummary(summary)
         let valid = ReflectionInsightValidator.isValidTitle(cleanTitle, summary: cleanSummary, type: type)
             && ReflectionInsightValidator.isValidSummary(cleanSummary, type: type)
-        if valid && !ReflectionTitleBuilder.isMechanicalTagTitle(cleanTitle) {
+        if valid && ReflectionTitleBuilder.isMechanicalTagTitle(cleanTitle) {
+            return (cleanTitle, cleanSummary)
+        }
+        if valid && ReflectionInsightValidator.isEvidenceGrounded(
+            title: cleanTitle,
+            summary: cleanSummary,
+            evidenceThoughts: evidenceThoughts
+        ) {
             return (cleanTitle, cleanSummary)
         }
         let evidenceTags = evidenceThoughts.flatMap(\.tags).map { $0.lowercased() }

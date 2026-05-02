@@ -26,6 +26,16 @@ final class LocalGenerationRouterService: LocalGenerationService {
         #if DEBUG
         print("🧠 Attempting local generation model load")
         #endif
+        if await MainActor.run(body: { RemoteConfigService.shared.config.killLocalGeneration }) {
+            CrashReportingService.shared.log("local_generation_kill_remote_using_fallback_prepare")
+            primaryPrepared = false
+            primaryUnavailable = true
+            if LocalGenerationRuntimeConfig.allowTemplateFallback {
+                try await fallback.prepare()
+                return
+            }
+            throw LocalGenerationError.modelNotReady
+        }
         do {
             try await primary.prepare()
             primaryPrepared = true
@@ -55,6 +65,14 @@ final class LocalGenerationRouterService: LocalGenerationService {
         usedFallbackOnLastGenerate = false
         if prompt.count > LocalGenerationRuntimeConfig.maxPromptCharacters {
             throw LocalGenerationError.promptTooLong
+        }
+
+        if await MainActor.run(body: { RemoteConfigService.shared.config.killLocalGeneration }) {
+            CrashReportingService.shared.log("local_generation_kill_remote_using_fallback_generate")
+            usedFallbackOnLastGenerate = true
+            primaryUnavailable = true
+            primaryPrepared = false
+            return try await fallback.generate(prompt: prompt, maxTokens: maxTokens, temperature: temperature)
         }
 
         if !primaryPrepared && !primaryUnavailable {

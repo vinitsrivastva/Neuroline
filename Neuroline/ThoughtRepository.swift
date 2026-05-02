@@ -17,6 +17,7 @@ protocol ThoughtRepository {
 
     func fetchThought(id: String) async throws -> Thought?
     func fetchThoughts(ids: [String]) async throws -> [Thought]
+    func countThoughts() async throws -> Int
     func fetchRecentThoughts(limit: Int) async throws -> [Thought]
     func fetchThoughts(from startDate: Date, to endDate: Date) async throws -> [Thought]
     func searchThoughts(query: String, limit: Int) async throws -> [Thought]

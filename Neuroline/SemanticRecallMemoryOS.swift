@@ -5,6 +5,7 @@ import SwiftUI
 struct SemanticRecallMemoryOS: View {
     @StateObject private var viewModel = SemanticRecallViewModel()
     @StateObject private var appearanceManager = AppearanceManager.shared
+    @ObservedObject private var rc = RemoteConfigService.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var isQueryFocused: Bool
 
@@ -16,15 +17,42 @@ struct SemanticRecallMemoryOS: View {
     @State private var showProUpgrade = false
     @State private var headerAppeared = false
 
-    private let freeDailyLimit = 1
-
     // MARK: - Body
 
     var body: some View {
         ZStack {
             FluidicMemoryBackground()
 
-            ScrollView(showsIndicators: false) {
+            if !rc.config.featureMemoryRecallEnabled {
+                FeatureTemporarilyUnavailableView()
+            } else {
+                recallContent
+            }
+        }
+        .preferredColorScheme(appearanceManager.currentMode.colorScheme)
+        .onAppear { headerAppeared = true }
+        .task {
+            guard rc.config.featureMemoryRecallEnabled else { return }
+            await viewModel.loadSuggestions()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .thoughtsDidChange)) { _ in
+            Task {
+                guard rc.config.featureMemoryRecallEnabled else { return }
+                await viewModel.loadSuggestions()
+            }
+        }
+        .sheet(isPresented: $showProUpgrade) {
+            NeurolineProView(
+                onDismiss: { showProUpgrade = false },
+                mode: .inAppUpgrade,
+                upgradeSource: .recallLimit
+            )
+        }
+    }
+
+    @ViewBuilder
+    private var recallContent: some View {
+        ScrollView(showsIndicators: false) {
                 LazyVStack(spacing: 0) {
                     headerSection
                         .padding(.top, NeurolineMemoryOS.Spacing.xl)
@@ -50,20 +78,6 @@ struct SemanticRecallMemoryOS: View {
                         .padding(.horizontal, NeurolineMemoryOS.Spacing.xl)
                         .padding(.bottom, 110)
                 }
-            }
-        }
-        .preferredColorScheme(appearanceManager.currentMode.colorScheme)
-        .onAppear { headerAppeared = true }
-        .task { await viewModel.loadSuggestions() }
-        .onReceive(NotificationCenter.default.publisher(for: .thoughtsDidChange)) { _ in
-            Task { await viewModel.loadSuggestions() }
-        }
-        .sheet(isPresented: $showProUpgrade) {
-            NeurolineProView(
-                onDismiss: { showProUpgrade = false },
-                mode: .inAppUpgrade,
-                upgradeSource: .recallLimit
-            )
         }
     }
 
@@ -94,26 +108,29 @@ struct SemanticRecallMemoryOS: View {
     @ViewBuilder
     private var recallAccessChip: some View {
         if isPro {
-            HStack(spacing: 4) {
-                Image(systemName: "infinity")
-                    .font(.neurolineRounded(10, weight: .bold))
-                Text("Pro")
-                    .font(NeurolineMemoryOS.Typography.micro())
+            if rc.config.showProBadge {
+                HStack(spacing: 4) {
+                    Image(systemName: "infinity")
+                        .font(.neurolineRounded(10, weight: .bold))
+                    Text("Pro")
+                        .font(NeurolineMemoryOS.Typography.micro())
+                }
+                .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(NeurolineMemoryOS.Colors.neuralViolet.opacity(0.10))
+                .clipShape(Capsule())
             }
-            .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .background(NeurolineMemoryOS.Colors.neuralViolet.opacity(0.10))
-            .clipShape(Capsule())
         } else {
-            let remaining = max(0, freeDailyLimit - recallsUsedToday)
+            let cap = PlanLimitsProvider.freeDailyRecallCap(isPro: isPro, config: rc.config)
+            let remaining = cap == Int.max ? Int.max : max(0, cap - recallsUsedToday)
             HStack(spacing: 5) {
                 Circle()
                     .fill(remaining > 0
                         ? NeurolineMemoryOS.Colors.neuralViolet
                         : NeurolineMemoryOS.Colors.textTertiary.opacity(0.5))
                     .frame(width: 5, height: 5)
-                Text(remaining > 0 ? "1 recall today" : "Limit reached")
+                Text(freeRecallChipLabel(remaining: remaining, cap: cap))
                     .font(NeurolineMemoryOS.Typography.micro())
                     .foregroundStyle(remaining > 0
                         ? NeurolineMemoryOS.Colors.textSecondary
@@ -124,6 +141,14 @@ struct SemanticRecallMemoryOS: View {
             .background(NeurolineMemoryOS.Colors.surfaceTinted)
             .clipShape(Capsule())
         }
+    }
+
+    private func freeRecallChipLabel(remaining: Int, cap: Int) -> String {
+        if cap == Int.max { return "Unlimited recall" }
+        if cap <= 0 { return "Limit reached" }
+        if remaining <= 0 { return "Limit reached" }
+        if cap == 1 { return "1 recall today" }
+        return "\(remaining) recalls today"
     }
 
     // MARK: - Recall Input
@@ -477,7 +502,9 @@ struct SemanticRecallMemoryOS: View {
     }
 
     private var hasReachedDailyLimit: Bool {
-        recallsUsedToday >= freeDailyLimit
+        let cap = PlanLimitsProvider.freeDailyRecallCap(isPro: isPro, config: rc.config)
+        guard cap < Int.max else { return false }
+        return recallsUsedToday >= cap
     }
 
     private var recallsUsedToday: Int {

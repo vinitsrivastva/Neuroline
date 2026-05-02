@@ -61,14 +61,17 @@ final class SemanticRecallViewModel: ObservableObject {
                 }
             }
         } catch LocalEmbeddingError.modelMissing {
+            CrashReportingService.shared.recordNonFatalMessage("embedding_model_missing", context: ["feature": "recall"])
             errorMessage = "Memory recall is unavailable."
             await runKeywordFallback(query: trimmed)
             statusMessage = nil
         } catch LocalEmbeddingError.modelLoadFailed {
+            CrashReportingService.shared.recordNonFatalMessage("embedding_model_load_failed", context: ["feature": "recall"])
             errorMessage = "Memory recall is unavailable."
             await runKeywordFallback(query: trimmed)
             statusMessage = nil
         } catch {
+            CrashReportingService.shared.recordNonFatal(error, context: ["feature": "recall", "stage": "ask"])
             errorMessage = "I couldn’t search your saved memories. Please try again."
             statusMessage = nil
         }

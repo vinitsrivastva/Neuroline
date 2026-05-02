@@ -124,6 +124,7 @@ struct OnboardingView: View {
         if withSuccess && !reduceMotion {
             UINotificationFeedbackGenerator().notificationOccurred(.success)
         }
+        UserDefaults.standard.set(true, forKey: OnboardingStateStore.key)
         onFinish()
     }
 }

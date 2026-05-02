@@ -38,6 +38,15 @@ final class TypedThoughtCaptureViewModel: ObservableObject {
             print("save tapped main_thread=\(Thread.isMainThread)")
             print("DB save started main_thread=\(Thread.isMainThread)")
             #endif
+            let isPro = UserDefaults.standard.bool(forKey: "neuroline.isPro")
+            let rc = await MainActor.run { RemoteConfigService.shared.config }
+            let currentCount = try await thoughtRepository.countThoughts()
+            guard PlanLimitsProvider.canAddThought(currentCount: currentCount, isPro: isPro, config: rc) else {
+                CrashReportingService.shared.log("typed_capture_blocked_thought_quota")
+                errorMessage = "You’ve reached your Free Starter memory space. Upgrade to capture more privately."
+                return false
+            }
+
             let content = trimmedText
             let savedThought = try await thoughtRepository.createThought(
                 content: content,

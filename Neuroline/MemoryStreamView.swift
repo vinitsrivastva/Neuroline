@@ -5,11 +5,40 @@ import SwiftUI
 struct MemoryStreamView: View {
     @StateObject private var viewModel = MemoryTimelineViewModel()
     @StateObject private var appearanceManager = AppearanceManager.shared
+    @ObservedObject private var rc = RemoteConfigService.shared
     @State private var selectedThought: Thought?
     @State private var showImportSheet = false
     @State private var headerAppeared = false
     @State private var contentVisible = false
+    @State private var activeFilter: StreamFilter = .all
+    @State private var expandedSections: Set<String> = []
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    // MARK: - Filter
+
+    fileprivate enum StreamFilter: String, CaseIterable, Identifiable {
+        case all         = "All"
+        case thoughts    = "Thoughts"
+        case reflections = "Reflections"
+        case ideas       = "Ideas"
+        case intentions  = "Intentions"
+        case linked      = "Linked"
+        var id: String { rawValue }
+    }
+
+    private var filteredThoughts: [Thought] {
+        let base = viewModel.visibleThoughts
+        switch activeFilter {
+        case .all:         return base
+        case .thoughts:    return base.filter { $0.type == .thought }
+        case .reflections: return base.filter { $0.type == .reflection }
+        case .ideas:       return base.filter { $0.type == .idea }
+        case .intentions:  return base.filter { $0.type == .intention }
+        case .linked:      return base.filter { viewModel.linkedCount(for: $0.id) > 0 }
+        }
+    }
+
+    // MARK: - Body
 
     var body: some View {
         ZStack {
@@ -27,21 +56,37 @@ struct MemoryStreamView: View {
                             value: headerAppeared
                         )
 
-                    TimelineSearchBar(
-                        text: $viewModel.searchQuery,
-                        onClear: { Task { await viewModel.clearSearch() } }
-                    )
-                    .padding(.horizontal, NeurolineMemoryOS.Spacing.lg)
-                    .padding(.top, NeurolineMemoryOS.Spacing.md)
-                    .padding(.bottom, NeurolineMemoryOS.Spacing.lg)
-                    .opacity(headerAppeared ? 1 : 0)
-                    .offset(y: headerAppeared ? 0 : -8)
-                    .animation(
-                        reduceMotion ? .none : .spring(response: 0.6, dampingFraction: 0.85).delay(0.05),
-                        value: headerAppeared
-                    )
-                    .onChange(of: viewModel.searchQuery) { _, _ in
-                        Task { await viewModel.searchThoughts() }
+                    if rc.config.featureTimelineSearchEnabled {
+                        TimelineSearchBar(
+                            text: $viewModel.searchQuery,
+                            onClear: { Task { await viewModel.clearSearch() } }
+                        )
+                        .padding(.horizontal, NeurolineMemoryOS.Spacing.lg)
+                        .padding(.top, NeurolineMemoryOS.Spacing.md)
+                        .padding(.bottom, NeurolineMemoryOS.Spacing.sm)
+                        .opacity(headerAppeared ? 1 : 0)
+                        .offset(y: headerAppeared ? 0 : -8)
+                        .animation(
+                            reduceMotion ? .none : .spring(response: 0.6, dampingFraction: 0.85).delay(0.05),
+                            value: headerAppeared
+                        )
+                        .onChange(of: viewModel.searchQuery) { _, _ in
+                            Task { await viewModel.searchThoughts() }
+                        }
+                    }
+
+                    // Filter chips — hidden during active search
+                    if viewModel.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        StreamFilterBar(activeFilter: $activeFilter) {
+                            expandedSections.removeAll()
+                        }
+                        .padding(.bottom, NeurolineMemoryOS.Spacing.sm)
+                        .opacity(headerAppeared ? 1 : 0)
+                        .animation(
+                            reduceMotion ? .none : .spring(response: 0.6, dampingFraction: 0.85).delay(0.08),
+                            value: headerAppeared
+                        )
+                        .transition(.opacity)
                     }
 
                     streamContent
@@ -51,12 +96,10 @@ struct MemoryStreamView: View {
             }
         }
         .preferredColorScheme(appearanceManager.currentMode.colorScheme)
-        .onAppear {
-            headerAppeared = true
-        }
+        .onAppear { headerAppeared = true }
         .task {
             contentVisible = false
-            await viewModel.loadRecentThoughts()
+            await viewModel.loadRecentThoughts(limit: 100)
             withAnimation(reduceMotion ? .none : .spring(response: 0.55, dampingFraction: 0.82)) {
                 contentVisible = true
             }
@@ -64,8 +107,9 @@ struct MemoryStreamView: View {
         .onReceive(NotificationCenter.default.publisher(for: .thoughtsDidChange)) { note in
             let lightweight = (note.userInfo?[ThoughtListReloadNotificationKey.lightweight] as? Bool) ?? false
             Task {
-                await viewModel.loadRecentThoughts(showFullScreenLoader: !lightweight)
-                if !viewModel.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                await viewModel.loadRecentThoughts(limit: 100, showFullScreenLoader: !lightweight)
+                if rc.config.featureTimelineSearchEnabled,
+                   !viewModel.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     await viewModel.searchThoughts()
                 }
             }
@@ -73,7 +117,7 @@ struct MemoryStreamView: View {
         .sheet(item: $selectedThought) { thought in
             ThoughtDetailSheet(
                 thought: thought,
-                onThoughtChanged: { Task { await viewModel.loadRecentThoughts() } }
+                onThoughtChanged: { Task { await viewModel.loadRecentThoughts(limit: 100) } }
             )
         }
         .sheet(isPresented: $showImportSheet) {
@@ -106,13 +150,23 @@ struct MemoryStreamView: View {
                 .transition(.opacity)
         } else if let error = viewModel.errorMessage {
             StreamErrorView(message: error) {
-                Task { await viewModel.loadRecentThoughts() }
+                Task { await viewModel.loadRecentThoughts(limit: 100) }
             }
             .transition(.opacity)
-        } else if viewModel.visibleThoughts.isEmpty {
+        } else if filteredThoughts.isEmpty {
             if viewModel.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                StreamEmptyView(onImport: { showImportSheet = true })
+                if activeFilter != .all {
+                    StreamNoResultsView(
+                        message: "No \(activeFilter.rawValue.lowercased()) in your timeline yet."
+                    )
                     .transition(.opacity)
+                } else {
+                    StreamEmptyView(
+                        canImport: rc.config.featureImportEnabled && !rc.config.killImportProcessing,
+                        onImport: { showImportSheet = true }
+                    )
+                        .transition(.opacity)
+                }
             } else {
                 StreamNoResultsView()
                     .transition(.opacity)
@@ -126,38 +180,82 @@ struct MemoryStreamView: View {
 
     @ViewBuilder
     private var streamList: some View {
-        let groups = timeGroups(from: viewModel.visibleThoughts)
-        let flatThoughts = groups.flatMap { $0.thoughts }
-        let indexLookup = Dictionary(uniqueKeysWithValues: flatThoughts.enumerated().map { ($1.id, $0) })
+        let groups = timeGroups(from: filteredThoughts)
 
         LazyVStack(alignment: .leading, spacing: 0) {
             ForEach(groups) { group in
-                StreamSectionHeader(label: group.label)
-                    .padding(.top, NeurolineMemoryOS.Spacing.lg)
-                    .padding(.bottom, NeurolineMemoryOS.Spacing.sm)
-
-                ForEach(Array(group.thoughts.enumerated()), id: \.element.id) { localIdx, thought in
-                    let gi = min(indexLookup[thought.id] ?? 0, 8)
-                    Button { selectedThought = thought } label: {
-                        StreamMemoryCard(
-                            thought: thought,
-                            linkedCount: viewModel.linkedCount(for: thought.id),
-                            showMemoryConnectingFootnote: thought.showsMemoryConnectionPendingInTimeline && viewModel.linkedCount(for: thought.id) == 0,
-                            isFirst: localIdx == 0,
-                            isLast: localIdx == group.thoughts.count - 1,
-                            reduceMotion: reduceMotion
-                        )
-                    }
-                    .buttonStyle(MemoryButtonStyle())
-                    .opacity(contentVisible ? 1 : 0)
-                    .offset(y: contentVisible ? 0 : 12)
-                    .animation(
-                        reduceMotion ? .none : .spring(response: 0.55, dampingFraction: 0.82)
-                            .delay(Double(gi) * 0.045),
-                        value: contentVisible
-                    )
-                }
+                sectionView(for: group)
             }
+        }
+    }
+
+    // MARK: - Section View
+
+    @ViewBuilder
+    private func sectionView(for group: TimeGroup) -> some View {
+        let isExpanded = expandedSections.contains(group.id)
+        let collapsedLimit = 5
+        let displayedCount = isExpanded ? group.thoughts.count : min(collapsedLimit, group.thoughts.count)
+        let hasMore = !isExpanded && group.thoughts.count > collapsedLimit
+        let displayed = Array(group.thoughts.prefix(displayedCount))
+
+        // Section header
+        StreamSectionHeader(label: group.label, count: group.thoughts.count)
+            .padding(.top, NeurolineMemoryOS.Spacing.lg)
+            .padding(.bottom, NeurolineMemoryOS.Spacing.sm)
+
+        ForEach(Array(displayed.enumerated()), id: \.element.id) { idx, thought in
+            Button { selectedThought = thought } label: {
+                MemoryCapsule(
+                    thought: thought,
+                    linkedCount: viewModel.linkedCount(for: thought.id)
+                )
+            }
+            .buttonStyle(MemoryButtonStyle())
+            .opacity(contentVisible ? 1 : 0)
+            .offset(y: contentVisible ? 0 : 10)
+            .animation(
+                reduceMotion ? .none : .spring(response: 0.55, dampingFraction: 0.82)
+                    .delay(Double(idx) * 0.045),
+                value: contentVisible
+            )
+        }
+
+        // Expand / collapse control
+        if hasMore || (isExpanded && group.thoughts.count > collapsedLimit) {
+            Button {
+                withAnimation(reduceMotion ? .none : .spring(response: 0.4, dampingFraction: 0.82)) {
+                    if isExpanded {
+                        expandedSections.remove(group.id)
+                    } else {
+                        expandedSections.insert(group.id)
+                    }
+                }
+            } label: {
+                HStack(spacing: 5) {
+                    Text(isExpanded
+                         ? "Show less"
+                         : "\(group.thoughts.count - collapsedLimit) more memories")
+                        .font(NeurolineMemoryOS.Typography.caption())
+                        .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet)
+                    Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
+                        .font(.neurolineRounded(9, weight: .semibold))
+                        .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 9)
+                .background(NeurolineMemoryOS.Colors.neuralViolet.opacity(0.07))
+                .clipShape(Capsule())
+                .overlay(
+                    Capsule().strokeBorder(
+                        NeurolineMemoryOS.Colors.neuralViolet.opacity(0.18),
+                        lineWidth: 1
+                    )
+                )
+            }
+            .buttonStyle(MemoryButtonStyle())
+            .padding(.top, NeurolineMemoryOS.Spacing.sm)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
@@ -175,7 +273,7 @@ struct MemoryStreamView: View {
         var today: [Thought] = []
         var yesterday: [Thought] = []
         var thisWeek: [Thought] = []
-        var earlier: [Thought] = []
+        var monthBuckets: [String: [Thought]] = [:]
 
         for t in thoughts {
             if cal.isDateInToday(t.createdAt) {
@@ -186,20 +284,114 @@ struct MemoryStreamView: View {
                       t.createdAt > sevenAgo {
                 thisWeek.append(t)
             } else {
-                earlier.append(t)
+                let key = monthSortKey(t.createdAt)
+                monthBuckets[key, default: []].append(t)
             }
         }
 
         var groups: [TimeGroup] = []
-        if !today.isEmpty     { groups.append(TimeGroup(id: "today",     label: "TODAY",     thoughts: today)) }
-        if !yesterday.isEmpty { groups.append(TimeGroup(id: "yesterday", label: "YESTERDAY", thoughts: yesterday)) }
-        if !thisWeek.isEmpty  { groups.append(TimeGroup(id: "thisweek",  label: "THIS WEEK", thoughts: thisWeek)) }
-        if !earlier.isEmpty   { groups.append(TimeGroup(id: "earlier",   label: "EARLIER",   thoughts: earlier)) }
+        if !today.isEmpty {
+            groups.append(TimeGroup(id: "today", label: "TODAY", thoughts: today))
+        }
+        if !yesterday.isEmpty {
+            groups.append(TimeGroup(id: "yesterday", label: "YESTERDAY", thoughts: yesterday))
+        }
+        if !thisWeek.isEmpty {
+            groups.append(TimeGroup(id: "thisweek", label: "THIS WEEK", thoughts: thisWeek))
+        }
+        for key in monthBuckets.keys.sorted(by: >) {
+            if let rep = monthBuckets[key]?.first {
+                groups.append(TimeGroup(
+                    id: key,
+                    label: monthLabel(for: rep.createdAt),
+                    thoughts: monthBuckets[key]!
+                ))
+            }
+        }
         return groups
+    }
+
+    private func monthSortKey(_ date: Date) -> String {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM"
+        return f.string(from: date)
+    }
+
+    private func monthLabel(for date: Date) -> String {
+        let cal = Calendar.current
+        let f = DateFormatter()
+        f.dateFormat = cal.component(.year, from: date) == cal.component(.year, from: Date())
+            ? "MMMM"
+            : "MMMM yyyy"
+        return f.string(from: date).uppercased()
     }
 }
 
-// MARK: - Timeline Search Bar
+// MARK: - Stream Filter Bar
+
+private struct StreamFilterBar: View {
+    @Binding var activeFilter: MemoryStreamView.StreamFilter
+    let onFilterChange: () -> Void
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: NeurolineMemoryOS.Spacing.sm) {
+                ForEach(MemoryStreamView.StreamFilter.allCases) { filter in
+                    filterChip(filter)
+                }
+            }
+            .padding(.horizontal, NeurolineMemoryOS.Spacing.lg)
+        }
+    }
+
+    private func filterChip(_ filter: MemoryStreamView.StreamFilter) -> some View {
+        let isActive = activeFilter == filter
+        return Button {
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.72)) {
+                activeFilter = filter
+            }
+            onFilterChange()
+        } label: {
+            Text(filter.rawValue)
+                .font(NeurolineMemoryOS.Typography.caption())
+                .foregroundStyle(isActive ? .white : NeurolineMemoryOS.Colors.textSecondary)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background(
+                    Group {
+                        if isActive {
+                            Capsule().fill(
+                                LinearGradient(
+                                    colors: [
+                                        NeurolineMemoryOS.Colors.neuralViolet,
+                                        NeurolineMemoryOS.Colors.memoryBlue.opacity(0.85)
+                                    ],
+                                    startPoint: .leading, endPoint: .trailing
+                                )
+                            )
+                        } else {
+                            Capsule().fill(NeurolineMemoryOS.Colors.surfaceElevated)
+                        }
+                    }
+                )
+                .overlay(
+                    Capsule().strokeBorder(
+                        isActive ? .clear : NeurolineMemoryOS.Colors.border,
+                        lineWidth: 1
+                    )
+                )
+                .shadow(
+                    color: isActive ? NeurolineMemoryOS.Colors.neuralViolet.opacity(0.18) : .clear,
+                    radius: 6, x: 0, y: 2
+                )
+        }
+        .buttonStyle(MemoryButtonStyle())
+        .accessibilityLabel("\(filter.rawValue) filter")
+        .accessibilityAddTraits(isActive ? [.isSelected] : [])
+    }
+}
+
+// MARK: - Timeline Search Bar (unchanged)
 
 private struct TimelineSearchBar: View {
     @Binding var text: String
@@ -266,6 +458,7 @@ private struct TimelineSearchBar: View {
 
 private struct StreamSectionHeader: View {
     let label: String
+    var count: Int = 0
 
     var body: some View {
         HStack(spacing: 8) {
@@ -274,12 +467,20 @@ private struct StreamSectionHeader: View {
                 .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
                 .kerning(1.2)
 
+            if count > 0 {
+                Text("·")
+                    .font(NeurolineMemoryOS.Typography.micro())
+                    .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary.opacity(0.4))
+                Text("\(count)")
+                    .font(NeurolineMemoryOS.Typography.micro())
+                    .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary.opacity(0.55))
+            }
+
             Rectangle()
                 .fill(
                     LinearGradient(
                         colors: [NeurolineMemoryOS.Colors.border.opacity(0.5), .clear],
-                        startPoint: .leading,
-                        endPoint: .trailing
+                        startPoint: .leading, endPoint: .trailing
                     )
                 )
                 .frame(height: 1)
@@ -287,283 +488,7 @@ private struct StreamSectionHeader: View {
     }
 }
 
-// MARK: - Stream Memory Card
-
-private struct StreamMemoryCard: View {
-    let thought: Thought
-    let linkedCount: Int
-    let showMemoryConnectingFootnote: Bool
-    let isFirst: Bool
-    let isLast: Bool
-    let reduceMotion: Bool
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            StreamThreadRail(
-                isPulsing: isRecent,
-                isFirst: isFirst,
-                isLast: isLast,
-                reduceMotion: reduceMotion
-            )
-
-            VStack(alignment: .leading, spacing: NeurolineMemoryOS.Spacing.sm) {
-                HStack(alignment: .center, spacing: NeurolineMemoryOS.Spacing.sm) {
-                    StreamTypeChip(type: thought.type)
-                    Spacer()
-                    Text(relativeTime(thought.createdAt))
-                        .font(NeurolineMemoryOS.Typography.micro())
-                        .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
-                        .kerning(0.6)
-                }
-
-                Text(thought.content)
-                    .font(NeurolineMemoryOS.Typography.cardTitle())
-                    .foregroundStyle(NeurolineMemoryOS.Colors.textPrimary)
-                    .lineSpacing(3)
-                    .lineLimit(3)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                if !thought.tags.isEmpty || linkedCount > 0 || showMemoryConnectingFootnote {
-                    HStack(alignment: .center, spacing: NeurolineMemoryOS.Spacing.sm) {
-                        if !thought.tags.isEmpty {
-                            StreamTagRow(tags: thought.tags)
-                        }
-                        Spacer(minLength: 0)
-                        if linkedCount > 0 {
-                            StreamLinkedPill(count: linkedCount)
-                        } else if showMemoryConnectingFootnote {
-                            Text("Connecting related memories…")
-                                .font(NeurolineMemoryOS.Typography.micro())
-                                .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
-                        }
-                    }
-                    .padding(.top, 2)
-                }
-            }
-            .padding(NeurolineMemoryOS.Spacing.lg)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(cardBackground)
-            .shadow(
-                color: NeurolineMemoryOS.Elevation.card().0,
-                radius: NeurolineMemoryOS.Elevation.card().1,
-                x: NeurolineMemoryOS.Elevation.card().2,
-                y: NeurolineMemoryOS.Elevation.card().3
-            )
-        }
-        .padding(.bottom, 10)
-    }
-
-    @ViewBuilder
-    private var cardBackground: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.xl, style: .continuous)
-                .fill(NeurolineMemoryOS.Gradients.glassShimmer)
-            RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.xl, style: .continuous)
-                .fill(typeTint)
-            RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.xl, style: .continuous)
-                .strokeBorder(typeBorderColor, lineWidth: 1)
-        }
-    }
-
-    private var typeTint: Color {
-        switch thought.type {
-        case .thought:    return .clear
-        case .reflection: return NeurolineMemoryOS.Colors.neuralViolet.opacity(0.04)
-        case .reminder:   return NeurolineMemoryOS.Colors.memoryBlue.opacity(0.04)
-        case .idea:       return NeurolineMemoryOS.Colors.cognitiveGlow.opacity(0.04)
-        case .decision:   return NeurolineMemoryOS.Colors.neuralViolet.opacity(0.06)
-        case .intention:  return NeurolineMemoryOS.Colors.memoryBlue.opacity(0.03)
-        }
-    }
-
-    private var typeBorderColor: Color {
-        switch thought.type {
-        case .thought:    return NeurolineMemoryOS.Colors.border
-        case .reflection: return NeurolineMemoryOS.Colors.neuralViolet.opacity(0.22)
-        case .reminder:   return NeurolineMemoryOS.Colors.memoryBlue.opacity(0.22)
-        case .idea:       return NeurolineMemoryOS.Colors.cognitiveGlow.opacity(0.22)
-        case .decision:   return NeurolineMemoryOS.Colors.neuralViolet.opacity(0.28)
-        case .intention:  return NeurolineMemoryOS.Colors.memoryBlue.opacity(0.18)
-        }
-    }
-
-    private var isRecent: Bool {
-        Date().timeIntervalSince(thought.createdAt) < 3600
-    }
-
-    private func relativeTime(_ date: Date) -> String {
-        let interval = Date().timeIntervalSince(date)
-        if interval < 60    { return "Just now" }
-        if interval < 3600  { return "\(Int(interval / 60))m ago" }
-        if interval < 86400 { return "\(Int(interval / 3600))h ago" }
-        let f = RelativeDateTimeFormatter()
-        f.unitsStyle = .abbreviated
-        return f.localizedString(for: date, relativeTo: Date())
-    }
-}
-
-// MARK: - Stream Thread Rail
-
-private struct StreamThreadRail: View {
-    let isPulsing: Bool
-    let isFirst: Bool
-    let isLast: Bool
-    let reduceMotion: Bool
-    @State private var pulse: CGFloat = 1.0
-
-    var body: some View {
-        VStack(spacing: 0) {
-            Rectangle()
-                .fill(
-                    LinearGradient(
-                        colors: isFirst
-                            ? [.clear, NeurolineMemoryOS.Colors.memoryThread]
-                            : [NeurolineMemoryOS.Colors.memoryThread, NeurolineMemoryOS.Colors.memoryThread],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
-                .frame(width: 2, height: 14)
-
-            ZStack {
-                if isPulsing && !reduceMotion {
-                    Circle()
-                        .stroke(NeurolineMemoryOS.Colors.neuralViolet.opacity(0.30), lineWidth: 1.5)
-                        .frame(width: 18, height: 18)
-                        .scaleEffect(pulse)
-                        .opacity(max(0, 2.0 - pulse))
-                }
-                Circle()
-                    .fill(NeurolineMemoryOS.Gradients.memoryOrb)
-                    .frame(width: 10, height: 10)
-                    .shadow(color: NeurolineMemoryOS.Colors.neuralViolet.opacity(0.40), radius: 4)
-            }
-            .frame(width: 20, height: 20)
-            .onAppear {
-                if isPulsing && !reduceMotion {
-                    withAnimation(.easeOut(duration: 1.8).repeatForever(autoreverses: false)) {
-                        pulse = 1.8
-                    }
-                }
-            }
-
-            if !isLast {
-                Rectangle()
-                    .fill(
-                        LinearGradient(
-                            colors: [
-                                NeurolineMemoryOS.Colors.memoryThread,
-                                NeurolineMemoryOS.Colors.memoryThread.opacity(0.20)
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    )
-                    .frame(width: 2)
-            }
-        }
-        .frame(width: 20)
-    }
-}
-
-// MARK: - Stream Type Chip
-
-private struct StreamTypeChip: View {
-    let type: ThoughtType
-
-    var body: some View {
-        HStack(spacing: 5) {
-            Image(systemName: typeIcon)
-                .font(.neurolineRounded(9, weight: .semibold))
-            Text(typeLabel)
-                .font(NeurolineMemoryOS.Typography.micro())
-                .kerning(0.3)
-        }
-        .foregroundStyle(chipColor)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
-        .background(chipColor.opacity(0.10))
-        .clipShape(Capsule())
-    }
-
-    private var typeIcon: String {
-        switch type {
-        case .thought:    return "bubble.left"
-        case .reflection: return "moon.stars"
-        case .reminder:   return "bell"
-        case .idea:       return "lightbulb"
-        case .decision:   return "arrow.triangle.branch"
-        case .intention:  return "scope"
-        }
-    }
-
-    private var typeLabel: String {
-        switch type {
-        case .thought:    return "thought"
-        case .reflection: return "reflection"
-        case .reminder:   return "reminder"
-        case .idea:       return "idea"
-        case .decision:   return "decision"
-        case .intention:  return "intention"
-        }
-    }
-
-    private var chipColor: Color {
-        switch type {
-        case .thought:    return NeurolineMemoryOS.Colors.textSecondary
-        case .reflection: return NeurolineMemoryOS.Colors.neuralViolet
-        case .reminder:   return NeurolineMemoryOS.Colors.memoryBlue
-        case .idea:       return NeurolineMemoryOS.Colors.cognitiveGlow
-        case .decision:   return NeurolineMemoryOS.Colors.neuralViolet
-        case .intention:  return NeurolineMemoryOS.Colors.memoryBlue
-        }
-    }
-}
-
-// MARK: - Stream Tag Row
-
-private struct StreamTagRow: View {
-    let tags: [String]
-    private let maxVisible = 2
-
-    var body: some View {
-        HStack(spacing: 6) {
-            ForEach(Array(tags.prefix(maxVisible)), id: \.self) { tag in
-                Text("#\(tag)")
-                    .font(NeurolineMemoryOS.Typography.micro())
-                    .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
-            }
-            if tags.count > maxVisible {
-                Text("+\(tags.count - maxVisible)")
-                    .font(NeurolineMemoryOS.Typography.micro())
-                    .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
-            }
-        }
-    }
-}
-
-// MARK: - Stream Linked Pill
-
-private struct StreamLinkedPill: View {
-    let count: Int
-
-    var body: some View {
-        HStack(spacing: 4) {
-            Image(systemName: "link")
-                .font(.neurolineRounded(9, weight: .semibold))
-            Text(count == 1 ? "1 linked" : "\(count) linked")
-                .font(NeurolineMemoryOS.Typography.micro())
-        }
-        .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        .background(NeurolineMemoryOS.Colors.surfaceTinted)
-        .clipShape(Capsule())
-    }
-}
-
-// MARK: - Stream Loading View
+// MARK: - Stream Loading View (unchanged)
 
 private struct StreamLoadingView: View {
     var body: some View {
@@ -581,9 +506,10 @@ private struct StreamLoadingView: View {
     }
 }
 
-// MARK: - Stream Empty View
+// MARK: - Stream Empty View (unchanged)
 
 private struct StreamEmptyView: View {
+    var canImport: Bool = true
     let onImport: () -> Void
     @State private var breathe = false
     @State private var nodeOpacities: [Double] = [0.20, 0.40, 0.30, 0.50, 0.20]
@@ -653,28 +579,32 @@ private struct StreamEmptyView: View {
                     .foregroundStyle(NeurolineMemoryOS.Colors.textPrimary)
                     .multilineTextAlignment(.center)
 
-                Text("Capture a thought, speak what's on your mind,\nor import your existing notes.")
+                Text(canImport
+                     ? "Capture a thought, speak what's on your mind,\nor import your existing notes."
+                     : "Capture a thought or speak what's on your mind.")
                     .font(NeurolineMemoryOS.Typography.body())
                     .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
                     .multilineTextAlignment(.center)
                     .lineSpacing(2)
 
-                Button(action: onImport) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "square.and.arrow.down")
-                            .font(.neurolineRounded(12, weight: .semibold))
-                        Text("Import notes")
-                            .font(NeurolineMemoryOS.Typography.caption())
+                if canImport {
+                    Button(action: onImport) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "square.and.arrow.down")
+                                .font(.neurolineRounded(12, weight: .semibold))
+                            Text("Import notes")
+                                .font(NeurolineMemoryOS.Typography.caption())
+                        }
+                        .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet)
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 11)
+                        .background(NeurolineMemoryOS.Colors.neuralViolet.opacity(0.10))
+                        .clipShape(Capsule())
+                        .overlay(Capsule().strokeBorder(NeurolineMemoryOS.Colors.neuralViolet.opacity(0.20), lineWidth: 1))
                     }
-                    .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet)
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 11)
-                    .background(NeurolineMemoryOS.Colors.neuralViolet.opacity(0.10))
-                    .clipShape(Capsule())
-                    .overlay(Capsule().strokeBorder(NeurolineMemoryOS.Colors.neuralViolet.opacity(0.20), lineWidth: 1))
+                    .buttonStyle(MemoryButtonStyle())
+                    .padding(.top, NeurolineMemoryOS.Spacing.xs)
                 }
-                .buttonStyle(MemoryButtonStyle())
-                .padding(.top, NeurolineMemoryOS.Spacing.xs)
             }
         }
         .frame(maxWidth: .infinity)
@@ -686,6 +616,8 @@ private struct StreamEmptyView: View {
 // MARK: - Stream No Results View
 
 private struct StreamNoResultsView: View {
+    var message: String = "Try different words or browse your full timeline."
+
     var body: some View {
         VStack(spacing: NeurolineMemoryOS.Spacing.lg) {
             ZStack {
@@ -702,7 +634,7 @@ private struct StreamNoResultsView: View {
                     .font(NeurolineMemoryOS.Typography.sectionTitle())
                     .foregroundStyle(NeurolineMemoryOS.Colors.textPrimary)
 
-                Text("Try different words or browse your full timeline.")
+                Text(message)
                     .font(NeurolineMemoryOS.Typography.body())
                     .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
                     .multilineTextAlignment(.center)
@@ -715,7 +647,7 @@ private struct StreamNoResultsView: View {
     }
 }
 
-// MARK: - Stream Error View
+// MARK: - Stream Error View (unchanged)
 
 private struct StreamErrorView: View {
     let message: String

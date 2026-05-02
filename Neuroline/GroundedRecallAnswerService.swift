@@ -101,6 +101,11 @@ final class LocalGroundedRecallAnswerService: GroundedRecallAnswerService {
         let topMemories = Array(memories.prefix(5))
         let usedThoughtIds = topMemories.map { $0.thought.id }
 
+        if await MainActor.run(body: { RemoteConfigService.shared.config.killRecallGeneration }) {
+            CrashReportingService.shared.log("recall_generation_killed_remote")
+            return evidenceBackedAnswer(query: query, memories: topMemories, fallbackReason: "generation_remote_disabled")
+        }
+
         let genLabel = ReflectionPipelineDebugLogging.reflectionGenerationEngineLabel(modelIdentifier: generationService.modelIdentifier)
 
         if generationService.modelIdentifier == "template-fallback" {

@@ -17,6 +17,32 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        let firebaseConfigured = FirebaseBootstrap.configureIfPlistPresent()
+        CrashReportingService.shared.configure()
+
+        Task { @MainActor in
+            RemoteConfigService.shared.configureLocalDefaultsOnly()
+            if firebaseConfigured {
+                RemoteConfigService.shared.configureFirebaseSubsystemIfAvailable()
+            }
+            await RemoteConfigService.shared.fetchAndActivate()
+        }
+
+        let isPro = UserDefaults.standard.bool(forKey: "neuroline.isPro")
+        CrashReportingService.shared.setUserPlan(isPro ? "pro" : "free")
+        CrashReportingService.shared.setOnboardingCompleted(UserDefaults.standard.bool(forKey: OnboardingStateStore.key))
+        CrashReportingService.shared.setAppState(isPro ? "pro" : "free")
+        CrashReportingService.shared.setLastScreen("splash")
+
+        NotificationCenter.default.addObserver(
+            forName: UIApplication.didReceiveMemoryWarningNotification,
+            object: nil,
+            queue: .main
+        ) { _ in
+            CrashReportingService.shared.setMemoryWarningSeen(true)
+            CrashReportingService.shared.log("memory_warning_received")
+        }
+
         #if canImport(RevenueCat)
         Purchases.logLevel = .warn
         Purchases.configure(withAPIKey: "test_UopxgVjRSIaxUUxslTvhztNGSQq")

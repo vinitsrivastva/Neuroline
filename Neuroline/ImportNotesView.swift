@@ -3,6 +3,7 @@ import UniformTypeIdentifiers
 
 struct ImportNotesView: View {
     @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var rc = RemoteConfigService.shared
     @State private var pastedText: String = ""
     @State private var preview: ImportPreviewResult?
     @State private var isLoading = false
@@ -19,6 +20,21 @@ struct ImportNotesView: View {
     }
 
     var body: some View {
+        Group {
+            if !rc.config.featureImportEnabled || rc.config.killImportProcessing {
+                NavigationStack {
+                    ZStack {
+                        FluidicMemoryBackground()
+                        FeatureTemporarilyUnavailableView()
+                            .padding(.top, NeurolineMemoryOS.Spacing.md)
+                    }
+                    .toolbar {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Button("Close") { dismiss() }
+                        }
+                    }
+                }
+            } else {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
@@ -171,6 +187,8 @@ struct ImportNotesView: View {
         ) { result in
             Task { await handleFileImport(result) }
         }
+            }
+        }
     }
 
     private var canPreview: Bool {
@@ -275,8 +293,12 @@ struct ImportNotesView: View {
             let result = try await importService.importSelectedDrafts(drafts)
             importResult = result
             errorMessage = nil
+        } catch let err as ImportAccessError {
+            errorMessage = err.errorDescription
+            CrashReportingService.shared.log("import_commit_blocked_client")
         } catch {
             errorMessage = "I couldn’t import some notes. Please try again."
+            CrashReportingService.shared.recordNonFatal(error, context: ["feature": "import", "stage": "commit"])
         }
     }
 }

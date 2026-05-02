@@ -74,6 +74,7 @@ final class SubscriptionViewModel: ObservableObject {
                     try await purchase(packageIdentifier: yearlyPackageIdentifier)
                 }
             } catch {
+                CrashReportingService.shared.recordNonFatal(error, context: ["feature": "subscription", "stage": "purchase"])
                 errorMessage = error.localizedDescription
             }
         }
@@ -89,6 +90,7 @@ final class SubscriptionViewModel: ObservableObject {
             do {
                 try await restorePurchases()
             } catch {
+                CrashReportingService.shared.recordNonFatal(error, context: ["feature": "subscription", "stage": "restore"])
                 errorMessage = error.localizedDescription
             }
         }
@@ -100,6 +102,7 @@ final class SubscriptionViewModel: ObservableObject {
             let info = try await Purchases.shared.customerInfo()
             updateProState(from: info)
         } catch {
+            CrashReportingService.shared.recordNonFatal(error, context: ["feature": "subscription", "stage": "customer_info"])
             errorMessage = "Couldn’t load subscription status. Please try again."
         }
         #else
@@ -136,6 +139,7 @@ final class SubscriptionViewModel: ObservableObject {
                 lifetimePackageIdentifier = lifetime.identifier
             }
         } catch {
+            CrashReportingService.shared.recordNonFatal(error, context: ["feature": "subscription", "stage": "offerings"])
             errorMessage = "Couldn’t load subscription options. Please try again."
         }
         #endif
@@ -239,13 +243,3 @@ enum ProFeature: CaseIterable {
     }
 }
 
-// MARK: - Free Features
-
-enum FreeFeature: String, CaseIterable {
-    case capture    = "Capture up to 20 thoughts"
-    case voice      = "Voice capture"
-    case timeline   = "Private timeline"
-    case recall     = "1 recall per day"
-    case reflection = "1 reflection per week"
-    case exportDel  = "Export or delete anytime"
-}

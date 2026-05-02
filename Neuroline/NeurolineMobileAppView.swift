@@ -38,6 +38,20 @@ struct NeurolineMobileAppView: View {
 
         tabContainer
             .animation(.timingCurve(0.16, 1, 0.3, 1, duration: NeurolineTheme.Motion.slow), value: selectedPage)
+            .onAppear { reportCrashlyticsScreen(selectedPage) }
+            .onChange(of: selectedPage) { _, new in reportCrashlyticsScreen(new) }
+    }
+
+    private func reportCrashlyticsScreen(_ screen: MainScreen) {
+        let label: String
+        switch screen {
+        case .capture: label = "capture"
+        case .timeline: label = "timeline"
+        case .reflection: label = "reflection"
+        case .settings: label = "settings"
+        case .recall: label = "recall"
+        }
+        CrashReportingService.shared.setLastScreen(label)
     }
 }
 

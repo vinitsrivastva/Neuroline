@@ -5,6 +5,7 @@ import SwiftUI
 struct ReflectionMemoryOS: View {
     @StateObject private var viewModel = ReflectionViewModel()
     @StateObject private var appearanceManager = AppearanceManager.shared
+    @ObservedObject private var rc = RemoteConfigService.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var onOpenSettings: () -> Void = {}
 
@@ -20,6 +21,10 @@ struct ReflectionMemoryOS: View {
     var body: some View {
         ZStack {
             FluidicMemoryBackground()
+
+            if !rc.config.featureReflectionEnabled {
+                FeatureTemporarilyUnavailableView()
+            } else {
 
             ScrollView(showsIndicators: false) {
                 LazyVStack(spacing: 0) {
@@ -65,6 +70,8 @@ struct ReflectionMemoryOS: View {
                         .padding(.bottom, 120)
                 }
             }
+
+            }
         }
         .preferredColorScheme(appearanceManager.currentMode.colorScheme)
         .onAppear {
@@ -74,6 +81,7 @@ struct ReflectionMemoryOS: View {
             }
         }
         .task {
+            guard rc.config.featureReflectionEnabled else { return }
             await viewModel.loadInsights()
             withAnimation(reduceMotion ? .none : .spring(response: 0.55, dampingFraction: 0.82)) {
                 cardsVisible = true
@@ -87,7 +95,10 @@ struct ReflectionMemoryOS: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .thoughtsDidChange)) { _ in
-            Task { await viewModel.refreshInsights() }
+            Task {
+                guard rc.config.featureReflectionEnabled else { return }
+                await viewModel.refreshInsights()
+            }
         }
         .sheet(isPresented: $showProUpgrade) {
             NeurolineProView(

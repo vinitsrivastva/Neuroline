@@ -6,12 +6,11 @@ import SwiftUI
 struct MemoryCapsule: View {
     let thought: Thought
     let linkedCount: Int
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    
+
     var body: some View {
         HStack(alignment: .top, spacing: NeurolineMemoryOS.Spacing.md) {
             // Memory thread rail with node
-            MemoryThreadRail(isPulsing: isRecent)
+            MemoryThreadRail()
             
             // Capsule content
             VStack(alignment: .leading, spacing: NeurolineMemoryOS.Spacing.sm) {
@@ -90,53 +89,42 @@ struct MemoryCapsule: View {
         formatter.unitsStyle = .abbreviated
         return formatter.localizedString(for: thought.createdAt, relativeTo: Date())
     }
-    
-    private var isRecent: Bool {
-        Date().timeIntervalSince(thought.createdAt) < 3600 // Last hour
-    }
 }
 
 // MARK: - Memory Thread Rail
 // Vertical rail with node and connecting line
 
 struct MemoryThreadRail: View {
-    var isPulsing: Bool = false
-    @State private var pulse = false
+    @State private var pulse: CGFloat = 1.0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     
     var body: some View {
         VStack(spacing: 0) {
-            // Memory node
+            // Memory node + expanding ring wave on every row (off when Reduce Motion is on)
             ZStack {
-                // Pulse ring (only if recent and motion allowed)
-                if isPulsing && !reduceMotion {
+                if !reduceMotion {
                     Circle()
-                        .fill(NeurolineMemoryOS.Colors.memoryNode.opacity(0.15))
+                        .stroke(NeurolineMemoryOS.Colors.neuralViolet.opacity(0.30), lineWidth: 1.5)
                         .frame(width: 18, height: 18)
-                        .scaleEffect(pulse ? 1.5 : 1.0)
-                        .opacity(pulse ? 0 : 0.6)
+                        .scaleEffect(pulse)
+                        .opacity(max(0, 2.0 - pulse))
                 }
-                
-                // Core node
+
                 Circle()
                     .fill(NeurolineMemoryOS.Gradients.memoryOrb)
                     .frame(width: 10, height: 10)
                     .shadow(
-                        color: NeurolineMemoryOS.Colors.neuralViolet.opacity(0.3),
+                        color: NeurolineMemoryOS.Colors.neuralViolet.opacity(0.40),
                         radius: 4,
                         x: 0,
                         y: 0
                     )
             }
-            .frame(height: 24)
+            .frame(width: 20, height: 24)
             .onAppear {
-                if isPulsing && !reduceMotion {
-                    withAnimation(
-                        .easeInOut(duration: 2.0)
-                        .repeatForever(autoreverses: false)
-                    ) {
-                        pulse = true
-                    }
+                guard !reduceMotion else { return }
+                withAnimation(.easeOut(duration: 1.8).repeatForever(autoreverses: false)) {
+                    pulse = 1.8
                 }
             }
             

@@ -230,6 +230,19 @@ final class VoiceCaptureViewModel: ObservableObject {
             defer { isSavingThought = false }
 
             do {
+                let isPro = UserDefaults.standard.bool(forKey: "neuroline.isPro")
+                let rc = await MainActor.run { RemoteConfigService.shared.config }
+                let currentCount = try await thoughtRepository.countThoughts()
+                guard PlanLimitsProvider.canAddThought(currentCount: currentCount, isPro: isPro, config: rc) else {
+                    let message = "You’ve reached your Free Starter memory space. Upgrade to capture more thoughts privately."
+                    CrashReportingService.shared.log("capture_save_blocked_thought_quota")
+                    memoryConnectionStatusMessage = nil
+                    lastCaptureSavedThoughtId = nil
+                    errorMessage = message
+                    state = .failed(message)
+                    return
+                }
+
                 let savedThought = try await thoughtRepository.createThought(
                     content: content,
                     source: .voice,
