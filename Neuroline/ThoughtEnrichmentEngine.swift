@@ -158,7 +158,9 @@ final class ThoughtEnrichmentEngine {
                     tags: targetTags,
                     createdAt: enrichedThought.createdAt,
                     updatedAt: Date(),
-                    memoryProcessingState: enrichedThought.memoryProcessingState
+                    memoryProcessingState: enrichedThought.memoryProcessingState,
+                    attachmentLocalRelativePath: enrichedThought.attachmentLocalRelativePath,
+                    attachmentKind: enrichedThought.attachmentKind
                 )
                 #if DEBUG
                 print("✅ Thought tags updated id=\(thought.id) tags=\(targetTags.joined(separator: ",")) main_thread=\(Thread.isMainThread)")

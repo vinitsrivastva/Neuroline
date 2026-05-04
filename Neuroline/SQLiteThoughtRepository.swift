@@ -16,7 +16,8 @@ final class SQLiteThoughtRepository: ThoughtRepository {
         type: ThoughtType,
         tags: [String],
         summary: String?,
-        voiceNote: VoiceNoteDraft?
+        voiceNote: VoiceNoteDraft?,
+        attachment: ThoughtAttachmentDraft?
     ) async throws -> Thought {
         let now = Date()
         let thought = Thought(
@@ -28,14 +29,17 @@ final class SQLiteThoughtRepository: ThoughtRepository {
             tags: tags,
             createdAt: now,
             updatedAt: now,
-            memoryProcessingState: .pending
+            memoryProcessingState: .pending,
+            attachmentLocalRelativePath: attachment?.localRelativePath,
+            attachmentKind: attachment?.kind
         )
 
         try await runWrite { db in
             try db.execute(
                 sql: """
-                INSERT INTO thoughts (id, content, source, type, summary, tags, created_at, updated_at, memory_processing_state)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO thoughts (id, content, source, type, summary, tags, created_at, updated_at, memory_processing_state,
+                    attachment_local_relative_path, attachment_kind)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 arguments: [
                     thought.id,
@@ -46,7 +50,9 @@ final class SQLiteThoughtRepository: ThoughtRepository {
                     self.encodeTags(thought.tags),
                     Self.toUnixMillis(thought.createdAt),
                     Self.toUnixMillis(thought.updatedAt),
-                    ThoughtMemoryProcessingState.pending.rawValue
+                    ThoughtMemoryProcessingState.pending.rawValue,
+                    thought.attachmentLocalRelativePath,
+                    thought.attachmentKind?.rawValue
                 ]
             )
 
@@ -200,7 +206,8 @@ final class SQLiteThoughtRepository: ThoughtRepository {
             try db.execute(
                 sql: """
                 UPDATE thoughts
-                SET content = ?, source = ?, type = ?, summary = ?, tags = ?, updated_at = ?, memory_processing_state = ?
+                SET content = ?, source = ?, type = ?, summary = ?, tags = ?, updated_at = ?, memory_processing_state = ?,
+                    attachment_local_relative_path = ?, attachment_kind = ?
                 WHERE id = ?
                 """,
                 arguments: [
@@ -211,6 +218,8 @@ final class SQLiteThoughtRepository: ThoughtRepository {
                     self.encodeTags(thought.tags),
                     Self.toUnixMillis(thought.updatedAt),
                     thought.memoryProcessingState.rawValue,
+                    thought.attachmentLocalRelativePath,
+                    thought.attachmentKind?.rawValue,
                     thought.id
                 ]
             )
@@ -304,6 +313,9 @@ final class SQLiteThoughtRepository: ThoughtRepository {
     }
 
     func deleteThought(id: String) async throws {
+        if let existing = try await fetchThought(id: id), let rel = existing.attachmentLocalRelativePath {
+            ThoughtAttachmentStorage.removeFileIfExists(relativePath: rel)
+        }
         try await runWrite { db in
             try db.execute(
                 sql: """
@@ -353,6 +365,9 @@ final class SQLiteThoughtRepository: ThoughtRepository {
         let stateColumn: String = (row["memory_processing_state"] as String?) ??
             ThoughtMemoryProcessingState.complete.rawValue
         let memoryState = ThoughtMemoryProcessingState(rawValue: stateColumn) ?? .complete
+        let attachmentRel: String? = row["attachment_local_relative_path"]
+        let attachmentKindStr: String? = row["attachment_kind"]
+        let attachmentKind = attachmentKindStr.flatMap { ThoughtAttachmentKind(rawValue: $0) }
         return Thought(
             id: row["id"],
             content: row["content"],
@@ -362,7 +377,9 @@ final class SQLiteThoughtRepository: ThoughtRepository {
             tags: decodeTags(row["tags"]),
             createdAt: Self.fromUnixMillis(row["created_at"]),
             updatedAt: Self.fromUnixMillis(row["updated_at"]),
-            memoryProcessingState: memoryState
+            memoryProcessingState: memoryState,
+            attachmentLocalRelativePath: attachmentRel,
+            attachmentKind: attachmentKind
         )
     }
 

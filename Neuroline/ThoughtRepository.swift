@@ -5,6 +5,12 @@ struct VoiceNoteDraft: Equatable {
     let durationSeconds: Double
 }
 
+struct ThoughtAttachmentDraft: Equatable {
+    /// Relative to Application Support base (see `ThoughtAttachmentStorage`).
+    let localRelativePath: String
+    let kind: ThoughtAttachmentKind
+}
+
 protocol ThoughtRepository {
     func createThought(
         content: String,
@@ -12,7 +18,8 @@ protocol ThoughtRepository {
         type: ThoughtType,
         tags: [String],
         summary: String?,
-        voiceNote: VoiceNoteDraft?
+        voiceNote: VoiceNoteDraft?,
+        attachment: ThoughtAttachmentDraft?
     ) async throws -> Thought
 
     func fetchThought(id: String) async throws -> Thought?

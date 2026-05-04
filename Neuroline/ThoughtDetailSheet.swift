@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct ThoughtDetailSheet: View {
     let thought: Thought
@@ -57,6 +58,9 @@ struct ThoughtDetailSheet: View {
                                 .font(.neurolineRounded(16, weight: .medium))
                                 .foregroundStyle(NeurolineTheme.Colors.textPrimary)
                                 .lineSpacing(3)
+
+                            attachmentPreview(for: viewModel.thought)
+
                             Text(ThoughtDateFormatter.relativeString(for: viewModel.thought.createdAt))
                                 .font(.neurolineRounded(11, weight: .medium))
                                 .foregroundStyle(NeurolineTheme.Colors.textMuted)
@@ -276,6 +280,42 @@ struct ThoughtDetailSheet: View {
                         .foregroundStyle(.red.opacity(0.8))
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private func attachmentPreview(for thought: Thought) -> some View {
+        if let rel = thought.attachmentLocalRelativePath,
+           let kind = thought.attachmentKind {
+            if kind == .image {
+                if let ui = ThoughtAttachmentStorage.loadUIImage(relativePath: rel) {
+                    Image(uiImage: ui)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(maxHeight: 280)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+            } else {
+                let fileLabel = (try? ThoughtAttachmentStorage.resolvedFileURL(relativePath: rel).lastPathComponent) ?? "Attachment"
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(localAttachmentLabel(kind: kind))
+                        .font(.neurolineRounded(12, weight: .semibold))
+                        .foregroundStyle(NeurolineTheme.Colors.primary)
+                    Text(fileLabel)
+                        .font(.neurolineRounded(12, weight: .regular))
+                        .foregroundStyle(NeurolineTheme.Colors.textMuted)
+                }
+                .padding(.top, 6)
+            }
+        }
+    }
+
+    private func localAttachmentLabel(kind: ThoughtAttachmentKind) -> String {
+        switch kind {
+        case .image: return "Image memory"
+        case .pdf: return "PDF attachment"
+        case .document: return "Document attachment"
+        case .unknown: return "Attachment"
         }
     }
 

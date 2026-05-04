@@ -115,6 +115,9 @@ final class SQLiteMemoryLinkRepository: MemoryLinkRepository {
         let stateColumn: String = (row["memory_processing_state"] as String?) ??
             ThoughtMemoryProcessingState.complete.rawValue
         let memoryState = ThoughtMemoryProcessingState(rawValue: stateColumn) ?? .complete
+        let attachmentRel: String? = row["attachment_local_relative_path"]
+        let attachmentKindStr: String? = row["attachment_kind"]
+        let attachmentKind = attachmentKindStr.flatMap { ThoughtAttachmentKind(rawValue: $0) }
         return Thought(
             id: row["id"],
             content: row["content"],
@@ -124,7 +127,9 @@ final class SQLiteMemoryLinkRepository: MemoryLinkRepository {
             tags: decodeTags(row["tags"]),
             createdAt: Date(timeIntervalSince1970: TimeInterval((row["created_at"] as Int64)) / 1000.0),
             updatedAt: Date(timeIntervalSince1970: TimeInterval((row["updated_at"] as Int64)) / 1000.0),
-            memoryProcessingState: memoryState
+            memoryProcessingState: memoryState,
+            attachmentLocalRelativePath: attachmentRel,
+            attachmentKind: attachmentKind
         )
     }
 

@@ -50,6 +50,15 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         return true
     }
 
+    /// Share extensions open `neuroline://import?...` on the host process; some builds deliver it here instead of `SceneDelegate`.
+    func application(_ application: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
+        guard let payloadId = ShareImportDeepLink.payloadId(from: url) else { return false }
+        Task { @MainActor in
+            ShareImportCoordinator.shared.presentPayload(id: payloadId)
+        }
+        return true
+    }
+
     // MARK: UISceneSession Lifecycle
 
     func application(_ application: UIApplication, configurationForConnecting connectingSceneSession: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {

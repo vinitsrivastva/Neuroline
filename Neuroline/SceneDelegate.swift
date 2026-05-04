@@ -20,6 +20,25 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         window.rootViewController = UIHostingController(rootView: AppLaunchRootView())
         self.window = window
         window.makeKeyAndVisible()
+
+        Task { @MainActor in
+            // Cold launches deliver the neuroline:// URL here — not always in openURLContexts.
+            if let url = connectionOptions.urlContexts.first?.url,
+               let payloadId = ShareImportDeepLink.payloadId(from: url) {
+                ShareImportCoordinator.shared.presentPayload(id: payloadId)
+            }
+            ShareImportCoordinator.shared.consumeQueuedPayloadIfNeeded()
+        }
+    }
+
+    func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
+        guard let url = URLContexts.first?.url,
+              let payloadId = ShareImportDeepLink.payloadId(from: url) else {
+            return
+        }
+        Task { @MainActor in
+            ShareImportCoordinator.shared.presentPayload(id: payloadId)
+        }
     }
 
     func sceneDidDisconnect(_ scene: UIScene) {
@@ -32,6 +51,12 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     func sceneDidBecomeActive(_ scene: UIScene) {
         // Called when the scene has moved from an inactive state to an active state.
         // Use this method to restart any tasks that were paused (or not yet started) when the scene was inactive.
+        Task { @MainActor in
+            ShareImportCoordinator.shared.consumeQueuedPayloadIfNeeded()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                ShareImportCoordinator.shared.consumeQueuedPayloadIfNeeded()
+            }
+        }
     }
 
     func sceneWillResignActive(_ scene: UIScene) {

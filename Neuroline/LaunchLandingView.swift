@@ -8,6 +8,7 @@ struct AppLaunchRootView: View {
     @State private var onboardingDone = false
     @State private var planSelectionDone = false
     @ObservedObject private var remoteConfig = RemoteConfigService.shared
+    @ObservedObject private var shareImports = ShareImportCoordinator.shared
     @State private var showSoftUpdatePrompt = false
 
     // Persisted: plan selection is shown exactly once — after the user's first onboarding.
@@ -69,6 +70,10 @@ struct AppLaunchRootView: View {
             SoftUpdatePromptSheet(storeURLString: remoteConfig.config.appStoreURL) {
                 showSoftUpdatePrompt = false
             }
+        }
+        .sheet(item: $shareImports.presentedPayload) { token in
+            ImportedShareReviewView(payloadId: token.id)
+                .onDisappear { shareImports.dismissPresentation() }
         }
     }
 

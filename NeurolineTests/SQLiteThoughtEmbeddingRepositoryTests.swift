@@ -91,10 +91,14 @@ private func insertThought(dbQueue: DatabaseQueue, content: String) async throws
     try await dbQueue.write { db in
         try db.execute(
             sql: """
-            INSERT INTO thoughts (id, content, source, type, summary, tags, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO thoughts (id, content, source, type, summary, tags, created_at, updated_at,
+                memory_processing_state, attachment_local_relative_path, attachment_kind)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            arguments: [id, content, "text", "thought", nil, tags, now, now]
+            arguments: [
+                id, content, "text", "thought", nil, tags, now, now,
+                ThoughtMemoryProcessingState.complete.rawValue, nil, nil
+            ]
         )
     }
     return id

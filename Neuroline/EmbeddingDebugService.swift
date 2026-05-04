@@ -26,15 +26,19 @@ final class EmbeddingDebugService {
             let rows = try Row.fetchAll(
                 db,
                 sql: """
-                SELECT t.id, t.content, t.source, t.type, t.summary, t.tags, t.created_at, t.updated_at
-                FROM thoughts t
+                SELECT t.* FROM thoughts t
                 LEFT JOIN thought_embeddings e ON e.thought_id = t.id
                 WHERE e.thought_id IS NULL
                 ORDER BY t.created_at DESC
                 """
             )
             return rows.map { row in
-                Thought(
+                let stateColumn: String = (row["memory_processing_state"] as String?) ?? ThoughtMemoryProcessingState.complete.rawValue
+                let memoryState = ThoughtMemoryProcessingState(rawValue: stateColumn) ?? .complete
+                let attachmentRel: String? = row["attachment_local_relative_path"]
+                let attachmentKindStr: String? = row["attachment_kind"]
+                let attachmentKind = attachmentKindStr.flatMap { ThoughtAttachmentKind(rawValue: $0) }
+                return Thought(
                     id: row["id"],
                     content: row["content"],
                     source: ThoughtSource(rawValue: row["source"]) ?? .voice,
@@ -43,7 +47,9 @@ final class EmbeddingDebugService {
                     tags: self.decodeTags(row["tags"]),
                     createdAt: Date(timeIntervalSince1970: TimeInterval((row["created_at"] as Int64)) / 1000.0),
                     updatedAt: Date(timeIntervalSince1970: TimeInterval((row["updated_at"] as Int64)) / 1000.0),
-                    memoryProcessingState: .complete
+                    memoryProcessingState: memoryState,
+                    attachmentLocalRelativePath: attachmentRel,
+                    attachmentKind: attachmentKind
                 )
             }
         }

@@ -22,6 +22,14 @@ enum ThoughtMemoryProcessingState: String, Codable, Equatable {
     case failed
 }
 
+/// Local attachment stored under the app sandbox (path relative to Application Support).
+enum ThoughtAttachmentKind: String, Codable, Equatable {
+    case image
+    case pdf
+    case document
+    case unknown
+}
+
 struct Thought: Codable, Identifiable, Equatable {
     let id: String
     let content: String
@@ -32,6 +40,9 @@ struct Thought: Codable, Identifiable, Equatable {
     let createdAt: Date
     let updatedAt: Date
     let memoryProcessingState: ThoughtMemoryProcessingState
+    /// Path relative to Application Support (e.g. `ThoughtAttachments/{thoughtId}/file.png`).
+    let attachmentLocalRelativePath: String?
+    let attachmentKind: ThoughtAttachmentKind?
 
     init(
         id: String,
@@ -42,7 +53,9 @@ struct Thought: Codable, Identifiable, Equatable {
         tags: [String],
         createdAt: Date,
         updatedAt: Date,
-        memoryProcessingState: ThoughtMemoryProcessingState = .complete
+        memoryProcessingState: ThoughtMemoryProcessingState = .complete,
+        attachmentLocalRelativePath: String? = nil,
+        attachmentKind: ThoughtAttachmentKind? = nil
     ) {
         self.id = id
         self.content = content
@@ -53,6 +66,8 @@ struct Thought: Codable, Identifiable, Equatable {
         self.createdAt = createdAt
         self.updatedAt = updatedAt
         self.memoryProcessingState = memoryProcessingState
+        self.attachmentLocalRelativePath = attachmentLocalRelativePath
+        self.attachmentKind = attachmentKind
     }
 
     /// Whether the timeline should show a subtle “connecting” footnote before links exist.

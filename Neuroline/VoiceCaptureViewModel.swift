@@ -249,7 +249,8 @@ final class VoiceCaptureViewModel: ObservableObject {
                     type: .thought,
                     tags: [],
                     summary: nil,
-                    voiceNote: nil
+                    voiceNote: nil,
+                    attachment: nil
                 )
                 #if DEBUG
                 print("DB save completed thoughtId=\(savedThought.id) main_thread=\(Thread.isMainThread)")

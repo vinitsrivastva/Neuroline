@@ -52,6 +52,8 @@ final class LlamaReflectionSummaryService: ReflectionSummaryService {
         Use only the evidence memories below — do not invent details, names, places, or scenes.
         Return one JSON object and nothing outside it: no Markdown, code fences, or commentary before/after.
 
+        Required top-level keys only (strings): "title", "summary", "typeLabel". Never nest inside "memory", "reflection", or similar wrappers.
+
         Output shape (conceptual — write your own real words, never copy instructional text):
         - title — max 8 words, specific to the memories
         - summary — ONE sentence, max about 28 words, calm descriptive tone (not advice, not judgment)
@@ -99,7 +101,7 @@ final class LlamaReflectionSummaryService: ReflectionSummaryService {
             try await generationService.prepare()
             let response = try await generationService.generate(
                 prompt: prompt,
-                maxTokens: 120,
+                maxTokens: 280,
                 temperature: 0.2
             )
             #if DEBUG
@@ -170,8 +172,10 @@ final class LlamaReflectionSummaryService: ReflectionSummaryService {
         let repairPrompt = """
         Convert this into valid JSON only.
 
-        Required format:
-        {"title":"...","summary":"..."}
+        Required format (flat object, strings only):
+        {"title":"...","summary":"...","typeLabel":"..."}
+
+        Put title, summary, and typeLabel at the root — not inside "memory" or nested objects.
 
         Rules:
         - No markdown.
@@ -188,7 +192,7 @@ final class LlamaReflectionSummaryService: ReflectionSummaryService {
 
         let repaired = try await generationService.generate(
             prompt: repairPrompt,
-            maxTokens: 80,
+            maxTokens: 160,
             temperature: 0.1
         )
         #if DEBUG
@@ -419,7 +423,9 @@ final class LlamaReflectionSummaryService: ReflectionSummaryService {
     }
 
     private func decodedReflectionPayloadFromFlexibleDictionary(from data: Data) -> (title: String, summary: String, typeLabel: String?)? {
-        guard let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        let dict = flattenNestedReflectionPayload(root)
+
         guard let title = firstNonEmpty(dict, keys: ["title", "Title", "headline"]),
               let summary = firstNonEmpty(dict, keys: ["summary", "Summary", "body", "overview"]) else {
             return nil
@@ -432,6 +438,24 @@ final class LlamaReflectionSummaryService: ReflectionSummaryService {
         return (title.trimmingCharacters(in: .whitespacesAndNewlines),
                 summary.trimmingCharacters(in: .whitespacesAndNewlines),
                 rawType?.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    /// Smaller models often wrap fields in `{ "memory": { "title": ... } }`; accept that shape if top-level lacks title/summary.
+    private func flattenNestedReflectionPayload(_ dict: [String: Any]) -> [String: Any] {
+        let titleKeys = ["title", "Title", "headline"]
+        let summaryKeys = ["summary", "Summary", "body", "overview"]
+        if firstNonEmpty(dict, keys: titleKeys) != nil, firstNonEmpty(dict, keys: summaryKeys) != nil {
+            return dict
+        }
+        let wrappers = ["memory", "Memory", "reflection", "Reflection", "insight", "Insight", "payload", "data", "result", "output", "content"]
+        for key in wrappers {
+            guard let inner = dict[key] as? [String: Any] else { continue }
+            let flat = flattenNestedReflectionPayload(inner)
+            if firstNonEmpty(flat, keys: titleKeys) != nil, firstNonEmpty(flat, keys: summaryKeys) != nil {
+                return flat
+            }
+        }
+        return dict
     }
 
     private func firstNonEmpty(_ dict: [String: Any], keys: [String]) -> String? {

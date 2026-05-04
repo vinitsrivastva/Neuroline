@@ -88,6 +88,13 @@ enum NeurolineDatabaseMigrator {
             }
         }
 
+        migrator.registerMigration("add_thought_attachment_columns") { db in
+            try db.alter(table: "thoughts") { table in
+                table.add(column: "attachment_local_relative_path", .text)
+                table.add(column: "attachment_kind", .text)
+            }
+        }
+
         return migrator
     }
 }

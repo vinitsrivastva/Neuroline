@@ -110,7 +110,8 @@ final class LocalImportService: ImportService {
                     type: draft.suggestedType ?? .thought,
                     tags: draft.suggestedTags,
                     summary: nil,
-                    voiceNote: nil
+                    voiceNote: nil,
+                    attachment: nil
                 )
                 importedIds.append(saved.id)
                 seenNew.insert(normalized)

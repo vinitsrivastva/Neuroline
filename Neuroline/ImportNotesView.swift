@@ -46,6 +46,29 @@ struct ImportNotesView: View {
                         .font(.neurolineRounded(12, weight: .regular))
                         .foregroundStyle(NeurolineTheme.Colors.textMuted)
 
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Import from anywhere")
+                            .font(.neurolineRounded(15, weight: .semibold))
+                            .foregroundStyle(NeurolineTheme.Colors.textPrimary)
+
+                        Text("Use the iOS Share button from Notes, Safari, Photos, Files, or other apps and choose Neuroline.")
+                            .font(.neurolineRounded(12, weight: .regular))
+                            .foregroundStyle(NeurolineTheme.Colors.textMuted)
+                            .fixedSize(horizontal: false, vertical: true)
+
+                        FlowImportChipsLayout(chips: [
+                            "Apple Notes",
+                            "Safari",
+                            "Screenshots",
+                            "Files",
+                            "PDFs",
+                            "Links",
+                            "Voice notes",
+                            "Chats"
+                        ])
+                    }
+                    .padding(.vertical, 4)
+
                     HStack(spacing: 8) {
                         methodChip("Paste text", source: .pastedText)
                         methodChip("Import file", source: .textFile)
@@ -300,5 +323,54 @@ struct ImportNotesView: View {
             errorMessage = "I couldn’t import some notes. Please try again."
             CrashReportingService.shared.recordNonFatal(error, context: ["feature": "import", "stage": "commit"])
         }
+    }
+}
+
+// MARK: - Share source chips (compact flow)
+
+private struct FlowImportChipsLayout: View {
+    let chips: [String]
+    private let hSpacing: CGFloat = 8
+    private let vSpacing: CGFloat = 8
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: vSpacing) {
+            ForEach(rows, id: \.self) { row in
+                HStack(spacing: hSpacing) {
+                    ForEach(row, id: \.self) { title in
+                        Text(title)
+                            .font(.neurolineRounded(11, weight: .medium))
+                            .foregroundStyle(NeurolineTheme.Colors.primary)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(NeurolineTheme.Colors.surfaceInset)
+                            .clipShape(Capsule())
+                            .overlay(Capsule().stroke(NeurolineTheme.Colors.borderSubtle, lineWidth: 1))
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
+        }
+    }
+
+    /// Simple wrap: pack chips into rows capped by character budget (mobile friendly).
+    private var rows: [[String]] {
+        var result: [[String]] = []
+        var row: [String] = []
+        var rowLen = 0
+        for chip in chips {
+            let add = chip.count + (row.isEmpty ? 0 : 2)
+            if rowLen + add > 40, !row.isEmpty {
+                result.append(row)
+                row = []
+                rowLen = 0
+            }
+            row.append(chip)
+            rowLen += add
+        }
+        if !row.isEmpty {
+            result.append(row)
+        }
+        return result
     }
 }

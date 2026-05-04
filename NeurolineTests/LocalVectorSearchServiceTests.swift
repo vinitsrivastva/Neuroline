@@ -100,7 +100,7 @@ private struct FakeEmbeddingRepository: ThoughtEmbeddingRepository {
 private struct FakeThoughtRepository: ThoughtRepository {
     let thoughts: [Thought]
 
-    func createThought(content: String, source: ThoughtSource, type: ThoughtType, tags: [String], summary: String?, voiceNote: VoiceNoteDraft?) async throws -> Thought {
+    func createThought(content: String, source: ThoughtSource, type: ThoughtType, tags: [String], summary: String?, voiceNote: VoiceNoteDraft?, attachment: ThoughtAttachmentDraft?) async throws -> Thought {
         throw NSError(domain: "not-implemented", code: 0)
     }
 
