@@ -29,6 +29,7 @@ final class VoiceCaptureViewModel: ObservableObject {
     @Published var isPreparingModel = false
     @Published var isTypedCapturePresented = false
     @Published var lastAudioURL: URL?
+    @Published var showUpgradePaywall = false
 
     private let recorderService: VoiceRecorderService
     private let whisperService: WhisperCppTranscriptionService
@@ -240,6 +241,7 @@ final class VoiceCaptureViewModel: ObservableObject {
                     lastCaptureSavedThoughtId = nil
                     errorMessage = message
                     state = .failed(message)
+                    showUpgradePaywall = true
                     return
                 }
 

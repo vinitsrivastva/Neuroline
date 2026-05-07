@@ -4,6 +4,7 @@ struct TypedThoughtCaptureView: View {
     @Environment(\.dismiss) private var dismiss
     @FocusState private var isEditorFocused: Bool
     @StateObject private var viewModel: TypedThoughtCaptureViewModel
+    @State private var showProUpgrade = false
 
     init(thoughtRepository: ThoughtRepository = AppServices.shared.thoughtRepository) {
         _viewModel = StateObject(wrappedValue: TypedThoughtCaptureViewModel(thoughtRepository: thoughtRepository))
@@ -50,6 +51,19 @@ struct TypedThoughtCaptureView: View {
         .task {
             try? await Task.sleep(nanoseconds: 250_000_000)
             isEditorFocused = true
+        }
+        .onChange(of: viewModel.showUpgradePaywall) { _, show in
+            if show { showProUpgrade = true }
+        }
+        .sheet(isPresented: $showProUpgrade) {
+            NeurolineProView(
+                onDismiss: {
+                    showProUpgrade = false
+                    viewModel.showUpgradePaywall = false
+                },
+                mode: .inAppUpgrade,
+                upgradeSource: .thoughtLimit
+            )
         }
     }
 

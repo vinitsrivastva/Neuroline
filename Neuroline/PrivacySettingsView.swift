@@ -51,6 +51,10 @@ struct PrivacySettingsView: View {
                             }
                         }
 
+                        settingsSection("Notifications") {
+                            notificationsCard
+                        }
+
                         settingsSection("Data controls") {
                             dataControlsCard
                         }
@@ -80,7 +84,7 @@ struct PrivacySettingsView: View {
                     Spacer(minLength: 120)
                 }
                 .padding(.horizontal, NeurolineMemoryOS.Spacing.xl)
-                .padding(.top, NeurolineMemoryOS.Spacing.xxxl)
+                .padding(.top, NeurolineMemoryOS.Spacing.xl)
             }
         }
         .sheet(isPresented: $showProSheet) {
@@ -112,11 +116,6 @@ struct PrivacySettingsView: View {
     private var header: some View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: NeurolineMemoryOS.Spacing.sm) {
-                Text("PRIVATE MEMORY SPACE")
-                    .font(NeurolineMemoryOS.Typography.micro())
-                    .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
-                    .kerning(1.1)
-
                 Text("Privacy & Settings")
                     .font(NeurolineMemoryOS.Typography.screenTitle())
                     .foregroundStyle(NeurolineMemoryOS.Colors.textPrimary)
@@ -272,25 +271,19 @@ struct PrivacySettingsView: View {
     }
 
     private var proMemberPill: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "crown.fill")
-                .font(.neurolineRounded(11, weight: .semibold))
-                .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet)
-
-            Text("Pro member")
-                .font(NeurolineMemoryOS.Typography.caption())
-                .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet)
+        HStack(spacing: 4) {
+            Image(systemName: "infinity")
+                .font(.neurolineRounded(10, weight: .bold))
+            Text("Pro")
+                .font(NeurolineMemoryOS.Typography.micro())
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 7)
+        .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
         .background(NeurolineMemoryOS.Colors.neuralViolet.opacity(0.10))
-        .overlay(
-            Capsule()
-                .strokeBorder(NeurolineMemoryOS.Colors.neuralViolet.opacity(0.30), lineWidth: 1)
-        )
         .clipShape(Capsule())
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Pro member")
+        .accessibilityLabel("Pro")
     }
 
     // MARK: - Data Controls Card
@@ -369,6 +362,125 @@ struct PrivacySettingsView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Delete all local data")
                 .accessibilityHint("Permanently removes all memories, thoughts, and reflections from this device")
+            }
+        }
+    }
+
+    // MARK: - Notifications
+
+    private var notificationsCard: some View {
+        memoryOSCard {
+            VStack(alignment: .leading, spacing: NeurolineMemoryOS.Spacing.md) {
+                Text("Set gentle reminders to reflect, reconnect thoughts, and review weekly patterns.")
+                    .font(NeurolineMemoryOS.Typography.caption())
+                    .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                notificationRow(
+                    title: "Daily Reflection",
+                    subtitle: "Your evening reflection is ready.",
+                    isOn: Binding(
+                        get: { viewModel.notificationSettings.dailyReflectionEnabled },
+                        set: { newValue in
+                            Task {
+                                await viewModel.updateNotificationSettings { settings in
+                                    settings.dailyReflectionEnabled = newValue
+                                }
+                            }
+                        }
+                    ),
+                    time: Binding(
+                        get: { viewModel.notificationSettings.dateFromMinutes(viewModel.notificationSettings.dailyReflectionTimeMinutes) },
+                        set: { newValue in
+                            Task {
+                                await viewModel.updateNotificationSettings { settings in
+                                    settings.dailyReflectionTimeMinutes = settings.minutesFromDate(newValue)
+                                }
+                            }
+                        }
+                    )
+                )
+
+                thinDivider
+
+                notificationRow(
+                    title: "Morning Mind Check-in",
+                    subtitle: "Your mind left a thread unfinished.",
+                    isOn: Binding(
+                        get: { viewModel.notificationSettings.morningCheckInEnabled },
+                        set: { newValue in
+                            Task {
+                                await viewModel.updateNotificationSettings { settings in
+                                    settings.morningCheckInEnabled = newValue
+                                }
+                            }
+                        }
+                    ),
+                    time: Binding(
+                        get: { viewModel.notificationSettings.dateFromMinutes(viewModel.notificationSettings.morningCheckInTimeMinutes) },
+                        set: { newValue in
+                            Task {
+                                await viewModel.updateNotificationSettings { settings in
+                                    settings.morningCheckInTimeMinutes = settings.minutesFromDate(newValue)
+                                }
+                            }
+                        }
+                    )
+                )
+
+                thinDivider
+
+                notificationRow(
+                    title: "Forgotten Thought Reminder",
+                    subtitle: "One thought from yesterday is fading. Want to reconnect it?",
+                    isOn: Binding(
+                        get: { viewModel.notificationSettings.forgottenThoughtEnabled },
+                        set: { newValue in
+                            Task {
+                                await viewModel.updateNotificationSettings { settings in
+                                    settings.forgottenThoughtEnabled = newValue
+                                }
+                            }
+                        }
+                    ),
+                    time: Binding(
+                        get: { viewModel.notificationSettings.dateFromMinutes(viewModel.notificationSettings.forgottenThoughtTimeMinutes) },
+                        set: { newValue in
+                            Task {
+                                await viewModel.updateNotificationSettings { settings in
+                                    settings.forgottenThoughtTimeMinutes = settings.minutesFromDate(newValue)
+                                }
+                            }
+                        }
+                    )
+                )
+
+                thinDivider
+
+                notificationRow(
+                    title: "Weekly Memory Review",
+                    subtitle: "Neuroline found a pattern across your recent thoughts.",
+                    isOn: Binding(
+                        get: { viewModel.notificationSettings.weeklyReviewEnabled },
+                        set: { newValue in
+                            Task {
+                                await viewModel.updateNotificationSettings { settings in
+                                    settings.weeklyReviewEnabled = newValue
+                                }
+                            }
+                        }
+                    ),
+                    time: Binding(
+                        get: { viewModel.notificationSettings.dateFromMinutes(viewModel.notificationSettings.weeklyReviewTimeMinutes) },
+                        set: { newValue in
+                            Task {
+                                await viewModel.updateNotificationSettings { settings in
+                                    settings.weeklyReviewTimeMinutes = settings.minutesFromDate(newValue)
+                                }
+                            }
+                        }
+                    )
+                )
             }
         }
     }
@@ -541,6 +653,45 @@ struct PrivacySettingsView: View {
                 .clipShape(Capsule())
         }
         .buttonStyle(MemoryButtonStyle())
+    }
+
+    private func notificationRow(
+        title: String,
+        subtitle: String,
+        isOn: Binding<Bool>,
+        time: Binding<Date>
+    ) -> some View {
+        VStack(alignment: .leading, spacing: NeurolineMemoryOS.Spacing.sm) {
+            HStack(alignment: .center, spacing: NeurolineMemoryOS.Spacing.md) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title)
+                        .font(NeurolineMemoryOS.Typography.bodyMedium())
+                        .foregroundStyle(NeurolineMemoryOS.Colors.textPrimary)
+                    Text(subtitle)
+                        .font(NeurolineMemoryOS.Typography.caption())
+                        .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer()
+                Toggle("", isOn: isOn)
+                    .labelsHidden()
+            }
+
+            if isOn.wrappedValue {
+                DatePicker(
+                    "Time",
+                    selection: time,
+                    displayedComponents: [.hourAndMinute]
+                )
+                .datePickerStyle(.compact)
+                .labelsHidden()
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .animation(
+            reduceMotion ? .none : .easeInOut(duration: 0.2),
+            value: isOn.wrappedValue
+        )
     }
 
     private func legalRow(icon: String, title: String) -> some View {

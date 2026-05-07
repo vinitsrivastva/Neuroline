@@ -30,6 +30,7 @@ struct ImportedShareReviewView: View {
     @State private var isSaving = false
     @State private var errorMessage: String?
     @State private var committed = false
+    @State private var showProUpgrade = false
 
     init(
         payloadId: UUID,
@@ -103,6 +104,13 @@ struct ImportedShareReviewView: View {
                 }
             }
             .task { loadPayload() }
+            .sheet(isPresented: $showProUpgrade) {
+                NeurolineProView(
+                    onDismiss: { showProUpgrade = false },
+                    mode: .inAppUpgrade,
+                    upgradeSource: .importLimit
+                )
+            }
         }
     }
 
@@ -364,6 +372,7 @@ struct ImportedShareReviewView: View {
                 config: rc.config
             ) else {
                 errorMessage = "You’ve reached the Free Starter memory space. Upgrade to import more thoughts."
+                showProUpgrade = true
                 return
             }
 

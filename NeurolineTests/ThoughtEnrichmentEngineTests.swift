@@ -38,5 +38,6 @@ private struct NoopEmbeddingRepository: ThoughtEmbeddingRepository {
     func upsertEmbedding(_ embedding: ThoughtEmbedding) async throws {}
     func fetchEmbedding(thoughtId: String) async throws -> ThoughtEmbedding? { nil }
     func fetchAllEmbeddings(model: String?) async throws -> [ThoughtEmbedding] { [] }
+    func fetchEmbeddings(thoughtIds: [String], model: String?) async throws -> [ThoughtEmbedding] { [] }
     func deleteEmbedding(thoughtId: String) async throws {}
 }

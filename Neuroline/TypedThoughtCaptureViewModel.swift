@@ -6,6 +6,7 @@ final class TypedThoughtCaptureViewModel: ObservableObject {
     @Published var text = ""
     @Published var isSaving = false
     @Published var errorMessage: String?
+    @Published var showUpgradePaywall = false
 
     private let thoughtRepository: ThoughtRepository
     private let thoughtEnrichmentEngine: ThoughtEnrichmentEngine
@@ -44,6 +45,7 @@ final class TypedThoughtCaptureViewModel: ObservableObject {
             guard PlanLimitsProvider.canAddThought(currentCount: currentCount, isPro: isPro, config: rc) else {
                 CrashReportingService.shared.log("typed_capture_blocked_thought_quota")
                 errorMessage = "You’ve reached your Free Starter memory space. Upgrade to capture more privately."
+                showUpgradePaywall = true
                 return false
             }
 

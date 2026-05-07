@@ -10,22 +10,26 @@ final class PrivacySettingsViewModel: ObservableObject {
     @Published var exportURL: URL?
     @Published var showDeleteConfirmation = false
     @Published var toastMessage: String?
+    @Published var notificationSettings: NeurolineNotificationSettings = .default
 
     private let modelStatusService: ModelStatusService
     private let storageUsageService: StorageUsageService
     private let deletionService: DataDeletionService
     private let exportService: DataExportService
+    private let notificationManager: NotificationManager
 
     init(
         modelStatusService: ModelStatusService = ModelStatusService(),
         storageUsageService: StorageUsageService = StorageUsageService(),
         deletionService: DataDeletionService = DataDeletionService(),
-        exportService: DataExportService = DataExportService()
+        exportService: DataExportService = DataExportService(),
+        notificationManager: NotificationManager = .shared
     ) {
         self.modelStatusService = modelStatusService
         self.storageUsageService = storageUsageService
         self.deletionService = deletionService
         self.exportService = exportService
+        self.notificationManager = notificationManager
     }
 
     func load() async {
@@ -33,6 +37,7 @@ final class PrivacySettingsViewModel: ObservableObject {
         defer { isLoading = false }
         modelStatuses = await modelStatusService.loadStatus()
         storage = storageUsageService.loadUsage()
+        notificationSettings = notificationManager.loadSettings()
     }
 
     func refreshStorage() {
@@ -70,5 +75,28 @@ final class PrivacySettingsViewModel: ObservableObject {
 
     func formatBytes(_ bytes: Int64) -> String {
         storageUsageService.formatBytes(bytes)
+    }
+
+    func updateNotificationSettings(_ mutate: (inout NeurolineNotificationSettings) -> Void) async {
+        var updated = notificationSettings
+        let hadAnyEnabled = updated.hasAnyEnabled
+        mutate(&updated)
+
+        if !hadAnyEnabled && updated.hasAnyEnabled {
+            let granted = await notificationManager.requestPermissionIfNeeded()
+            if !granted {
+                notificationSettings = notificationManager.loadSettings()
+                errorState = AppErrorState(
+                    message: "Notifications are off. Enable permission in iPhone Settings to receive reminders.",
+                    actionTitle: nil
+                )
+                return
+            }
+        }
+
+        notificationSettings = updated
+        notificationManager.saveSettings(updated)
+        await notificationManager.rescheduleAllFromSettings()
+        errorState = nil
     }
 }

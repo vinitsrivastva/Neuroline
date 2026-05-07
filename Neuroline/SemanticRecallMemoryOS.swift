@@ -90,11 +90,6 @@ struct SemanticRecallMemoryOS: View {
                 .foregroundStyle(NeurolineMemoryOS.Colors.textPrimary)
 
             HStack(spacing: NeurolineMemoryOS.Spacing.sm) {
-                Text("PRIVATE RECALL")
-                    .font(NeurolineMemoryOS.Typography.micro())
-                    .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
-                    .kerning(0.8)
-
                 OnDeviceMemoryBadge()
 
                 Spacer()

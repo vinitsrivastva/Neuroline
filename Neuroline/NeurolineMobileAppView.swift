@@ -2,6 +2,9 @@ import SwiftUI
 
 struct NeurolineMobileAppView: View {
     @State private var selectedPage: MainScreen = .capture
+    @ObservedObject private var notificationRouting = NotificationRoutingStore.shared
+    @AppStorage("neuroline.isPro") private var isPro = false
+    @State private var showNotificationPreview = false
 
     var body: some View {
         let tabContainer = TabView(selection: $selectedPage) {
@@ -40,6 +43,29 @@ struct NeurolineMobileAppView: View {
             .animation(.timingCurve(0.16, 1, 0.3, 1, duration: NeurolineTheme.Motion.slow), value: selectedPage)
             .onAppear { reportCrashlyticsScreen(selectedPage) }
             .onChange(of: selectedPage) { _, new in reportCrashlyticsScreen(new) }
+            .onChange(of: notificationRouting.pendingIntent) { _, intent in
+                guard let intent else { return }
+                switch intent {
+                case .openPaid(let target):
+                    guard isPro else {
+                        showNotificationPreview = true
+                        notificationRouting.clear()
+                        return
+                    }
+                    switch target {
+                    case .reflection:
+                        selectedPage = .reflection
+                    case .timeline:
+                        selectedPage = .timeline
+                    }
+                case .openFreePreview:
+                    showNotificationPreview = true
+                }
+                notificationRouting.clear()
+            }
+            .sheet(isPresented: $showNotificationPreview) {
+                NotificationPremiumPreviewView()
+            }
     }
 
     private func reportCrashlyticsScreen(_ screen: MainScreen) {

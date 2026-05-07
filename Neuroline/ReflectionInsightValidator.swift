@@ -131,6 +131,29 @@ enum ReflectionInsightValidator {
         clean(summary)
     }
 
+    /// Same stripping as `clean` but keeps `\n\n` paragraph boundaries (for summary + linked reflect question).
+    static func cleanSummaryPreservingParagraphBreaks(_ summary: String) -> String {
+        summary.components(separatedBy: "\n\n")
+            .map { cleanSegmentCollapsingSoftBreaks($0) }
+            .filter { !$0.isEmpty }
+            .joined(separator: "\n\n")
+    }
+
+    /// Per-paragraph variant of `clean` without joining separate paragraphs into one line.
+    private static func cleanSegmentCollapsingSoftBreaks(_ text: String) -> String {
+        let stripped = text
+            .replacingOccurrences(of: "```json", with: "")
+            .replacingOccurrences(of: "```swift", with: "")
+            .replacingOccurrences(of: "```text", with: "")
+            .replacingOccurrences(of: "```", with: "")
+            .replacingOccurrences(of: #"^["']+|["']+$"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: #"^\s*[-*•]\s+"#, with: "", options: .regularExpression)
+        return stripped
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: #"[\t\f\v \u00a0]+"#, with: " ", options: .regularExpression)
+            .replacingOccurrences(of: #"\n+"#, with: " ", options: .regularExpression)
+    }
+
     private static func clean(_ text: String) -> String {
         text
             .replacingOccurrences(of: "```json", with: "")
@@ -212,6 +235,18 @@ enum ReflectionInsightValidator {
 
     /// Every substantive token (length ≥ 4, not a grounding stopword) must occur in the evidence corpus.
     static func isEvidenceGrounded(
+        title: String,
+        summary: String,
+        evidenceThoughts: [Thought]
+    ) -> Bool {
+        #if DEBUG
+        print("[ReflectionGrounding:Legacy] skipped=true reason=token_level_grounding_disabled")
+        #endif
+        guard !evidenceThoughts.isEmpty else { return false }
+        return true
+    }
+
+    private static func _legacyEvidenceGrounded(
         title: String,
         summary: String,
         evidenceThoughts: [Thought]

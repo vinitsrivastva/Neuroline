@@ -40,7 +40,7 @@
 			isa = PBXContainerItemProxy;
 			containerPortal = B0DB14972FA08D1500F5CD75 /* Project object */;
 			proxyType = 1;
-			remoteGlobalIDString = EAA091042FA092000088 /* NeurolineShareExtension */;
+			remoteGlobalIDString = EAA091042FA092000088;
 			remoteInfo = NeurolineShareExtension;
 		};
 /* End PBXContainerItemProxy section */
@@ -72,13 +72,13 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
-		EAA090022FA092000088 /* NeurolineShareExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = NeurolineShareExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		B0DB149F2FA08D1500F5CD75 /* Neuroline.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Neuroline.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		B0DB14B82FA08D1600F5CD75 /* NeurolineTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = NeurolineTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		B0DB14C22FA08D1600F5CD75 /* NeurolineUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = NeurolineUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		B9A2016A3CC4A10000F0AA11 /* Frameworks/whisper.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = Frameworks/whisper.xcframework; sourceTree = "<group>"; };
 		B9A2016F3CC4A10000F0AA11 /* Models */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Models; sourceTree = "<group>"; };
 		B9A201713CC4A10000F0AA11 /* Frameworks/llama.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = Frameworks/llama.xcframework; sourceTree = "<group>"; };
+		EAA090022FA092000088 /* NeurolineShareExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = NeurolineShareExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -107,14 +107,6 @@
 			path = Neuroline;
 			sourceTree = "<group>";
 		};
-		EAA090012FA092000088 /* NeurolineShareExtension */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			exceptions = (
-				EAA092032FA092000088 /* Exceptions for "NeurolineShareExtension" folder in "NeurolineShareExtension" target */,
-			);
-			path = NeurolineShareExtension;
-			sourceTree = "<group>";
-		};
 		B0DB14BB2FA08D1600F5CD75 /* NeurolineTests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = NeurolineTests;
@@ -123,6 +115,14 @@
 		B0DB14C52FA08D1600F5CD75 /* NeurolineUITests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = NeurolineUITests;
+			sourceTree = "<group>";
+		};
+		EAA090012FA092000088 /* NeurolineShareExtension */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				EAA092032FA092000088 /* Exceptions for "NeurolineShareExtension" folder in "NeurolineShareExtension" target */,
+			);
+			path = NeurolineShareExtension;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -531,62 +531,6 @@
 			};
 			name = Release;
 		};
-		EAA092012FA092000088 /* Debug */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				APPLICATION_EXTENSION_API_ONLY = YES;
-				CODE_SIGN_ENTITLEMENTS = NeurolineShareExtension/NeurolineShareExtension.entitlements;
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = X2DCVP66MF;
-				GENERATE_INFOPLIST_FILE = NO;
-				INFOPLIST_FILE = NeurolineShareExtension/Info.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/Frameworks",
-					"@executable_path/../../Frameworks",
-				);
-				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = app.neuroline.ios.shareextension;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SKIP_INSTALL = YES;
-				SWIFT_APPROACHABLE_CONCURRENCY = YES;
-				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
-			};
-			name = Debug;
-		};
-		EAA092022FA092000088 /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				APPLICATION_EXTENSION_API_ONLY = YES;
-				CODE_SIGN_ENTITLEMENTS = NeurolineShareExtension/NeurolineShareExtension.entitlements;
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = X2DCVP66MF;
-				GENERATE_INFOPLIST_FILE = NO;
-				INFOPLIST_FILE = NeurolineShareExtension/Info.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/Frameworks",
-					"@executable_path/../../Frameworks",
-				);
-				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = app.neuroline.ios.shareextension;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SKIP_INSTALL = YES;
-				SWIFT_APPROACHABLE_CONCURRENCY = YES;
-				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
-			};
-			name = Release;
-		};
 		B0DB14CE2FA08D1600F5CD75 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -789,6 +733,62 @@
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_TARGET_NAME = Neuroline;
+			};
+			name = Release;
+		};
+		EAA092012FA092000088 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = NeurolineShareExtension/NeurolineShareExtension.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = X2DCVP66MF;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = NeurolineShareExtension/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = app.neuroline.ios.shareextension;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		EAA092022FA092000088 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = NeurolineShareExtension/NeurolineShareExtension.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = X2DCVP66MF;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = NeurolineShareExtension/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = app.neuroline.ios.shareextension;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Release;
 		};

@@ -80,6 +80,9 @@ final class AppServices {
                 forResource: LlamaGenerationModelConfig.fileName,
                 withExtension: LlamaGenerationModelConfig.fileExtension,
                 subdirectory: "Models"
+            ) != nil || Bundle.main.url(
+                forResource: LlamaGenerationModelConfig.fileName,
+                withExtension: LlamaGenerationModelConfig.fileExtension
             ) != nil
             self.localGenerationService = LocalGenerationServiceFactory.makeGenerationService(modelExists: generationModelExists)
             self.thoughtClassificationService = LocalIntelligenceServiceFactory.makeClassificationService(generationService: localGenerationService)
@@ -170,14 +173,21 @@ final class AppServices {
             #if DEBUG
             print("🧠 Embedding runtime:", localEmbeddingService.modelIdentifier)
             print("📦 Embedding model identifier:", localEmbeddingService.modelIdentifier)
-            Task.detached(priority: .utility) { [localGenerationService] in
-                do {
-                    try await localGenerationService.prepare()
-                    print("🧠 Generation runtime:", localGenerationService.modelIdentifier)
-                } catch {
-                    print("⚠️ Generation prepare failed:", error.localizedDescription)
-                    print("🧠 Generation runtime:", localGenerationService.modelIdentifier)
+            let reflectionConfig = ReflectionGenerationConfig.current
+            let shouldPreloadSmol = reflectionConfig.provider == .smolLM2 &&
+                reflectionConfig.enableSmolLM2Provider &&
+                generationModelExists
+            if shouldPreloadSmol {
+                Task.detached(priority: .utility) { [localGenerationService] in
+                    do {
+                        try await localGenerationService.prepare()
+                        print("🧠 Generation runtime:", localGenerationService.modelIdentifier)
+                    } catch {
+                        print("🧠 Generation runtime:", localGenerationService.modelIdentifier)
+                    }
                 }
+            } else {
+                print("[ReflectionModel:SmolLM2] skipped=true reason=provider_not_selected")
             }
             if localEmbeddingService.dimensions > 0 {
                 print("📐 Embedding dimensions:", localEmbeddingService.dimensions)

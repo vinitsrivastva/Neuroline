@@ -7,6 +7,7 @@
 
 import UIKit
 import CoreData
+import UserNotifications
 #if canImport(RevenueCat)
 import RevenueCat
 #endif
@@ -47,6 +48,11 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         Purchases.logLevel = .warn
         Purchases.configure(withAPIKey: "test_UopxgVjRSIaxUUxslTvhztNGSQq")
         #endif
+
+        UNUserNotificationCenter.current().delegate = self
+        Task { @MainActor in
+            await NotificationManager.shared.rescheduleAllFromSettings()
+        }
         return true
     }
 
@@ -118,5 +124,29 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         }
     }
 
+}
+
+extension AppDelegate: UNUserNotificationCenterDelegate {
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
+        completionHandler([.banner, .sound])
+    }
+
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
+        Task { @MainActor in
+            if let payload = NotificationRoutePayload(userInfo: response.notification.request.content.userInfo) {
+                let isPro = UserDefaults.standard.bool(forKey: "neuroline.isPro")
+                NotificationRoutingStore.shared.handleNotificationPayload(payload, isPro: isPro)
+            }
+            completionHandler()
+        }
+    }
 }
 

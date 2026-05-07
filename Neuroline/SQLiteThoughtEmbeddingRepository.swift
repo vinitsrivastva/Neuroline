@@ -77,6 +77,41 @@ final class SQLiteThoughtEmbeddingRepository: ThoughtEmbeddingRepository {
         }
     }
 
+    func fetchEmbeddings(thoughtIds: [String], model: String?) async throws -> [ThoughtEmbedding] {
+        let ids = Array(Set(thoughtIds)).sorted()
+        guard !ids.isEmpty else { return [] }
+        return try await dbQueue.read { db in
+            let placeholders = ids.map { _ in "?" }.joined(separator: ",")
+            let rows: [Row]
+            if let model {
+                var arguments: [DatabaseValueConvertible] = [model]
+                arguments.append(contentsOf: ids)
+                rows = try Row.fetchAll(
+                    db,
+                    sql: """
+                    SELECT thought_id, embedding, model, dimensions, created_at
+                    FROM thought_embeddings
+                    WHERE model = ? AND thought_id IN (\(placeholders))
+                    ORDER BY created_at DESC
+                    """,
+                    arguments: StatementArguments(arguments)
+                )
+            } else {
+                rows = try Row.fetchAll(
+                    db,
+                    sql: """
+                    SELECT thought_id, embedding, model, dimensions, created_at
+                    FROM thought_embeddings
+                    WHERE thought_id IN (\(placeholders))
+                    ORDER BY created_at DESC
+                    """,
+                    arguments: StatementArguments(ids)
+                )
+            }
+            return try rows.map(self.makeEmbedding(from:))
+        }
+    }
+
     func deleteEmbedding(thoughtId: String) async throws {
         try await dbQueue.write { db in
             try db.execute(sql: "DELETE FROM thought_embeddings WHERE thought_id = ?", arguments: [thoughtId])

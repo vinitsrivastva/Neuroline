@@ -27,6 +27,11 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
                let payloadId = ShareImportDeepLink.payloadId(from: url) {
                 ShareImportCoordinator.shared.presentPayload(id: payloadId)
             }
+            if let response = connectionOptions.notificationResponse,
+               let payload = NotificationRoutePayload(userInfo: response.notification.request.content.userInfo) {
+                let isPro = UserDefaults.standard.bool(forKey: "neuroline.isPro")
+                NotificationRoutingStore.shared.handleNotificationPayload(payload, isPro: isPro)
+            }
             ShareImportCoordinator.shared.consumeQueuedPayloadIfNeeded()
         }
     }

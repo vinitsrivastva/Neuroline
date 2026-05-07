@@ -25,7 +25,7 @@ struct ReflectionView: View {
                     .buttonStyle(.plain)
                 }
 
-                if (viewModel.isLoading || viewModel.isGenerating) && viewModel.insights.isEmpty {
+                if (viewModel.isLoading || viewModel.isGenerating) && viewModel.insights.isEmpty && viewModel.pendingMemoryBuild == nil {
                     SoftCard(tone: .white) {
                         ProgressView("Preparing your reflections...")
                             .font(.neurolineRounded(12, weight: .medium))
@@ -36,6 +36,28 @@ struct ReflectionView: View {
                         Text(errorMessage)
                             .font(.neurolineRounded(12, weight: .medium))
                             .foregroundStyle(NeurolineTheme.Colors.textSecondary)
+                    }
+                } else if let pending = viewModel.pendingMemoryBuild {
+                    SoftCard(tone: .tint) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Memory")
+                                .font(.neurolineRounded(10, weight: .semibold))
+                                .kerning(1.2)
+                                .textCase(.uppercase)
+                                .foregroundStyle(NeurolineTheme.Colors.textMuted)
+                            Text(pending.title)
+                                .font(.neurolineRounded(20, weight: .bold))
+                                .foregroundStyle(NeurolineTheme.Colors.textPrimary)
+                            Text(pending.summary)
+                                .font(.neurolineRounded(12, weight: .medium))
+                                .foregroundStyle(NeurolineTheme.Colors.textSecondary)
+                                .lineSpacing(2)
+                            Text(pending.prompt)
+                                .font(.neurolineRounded(12, weight: .medium))
+                                .foregroundStyle(NeurolineTheme.Colors.textMuted)
+                                .italic()
+                                .lineSpacing(2)
+                        }
                     }
                 } else if viewModel.insights.isEmpty, !viewModel.hasEnoughData {
                     SoftCard(tone: .white) {

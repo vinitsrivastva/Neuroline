@@ -11,6 +11,7 @@ struct VoiceCaptureMemoryOS: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var showImportSheet = false
+    @State private var showProUpgrade = false
 
     init(thoughtRepository: ThoughtRepository = AppServices.shared.thoughtRepository) {
         _viewModel = StateObject(wrappedValue: VoiceCaptureViewModel(thoughtRepository: thoughtRepository))
@@ -23,7 +24,7 @@ struct VoiceCaptureMemoryOS: View {
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 0) {
                     headerSection
-                        .padding(.top, NeurolineMemoryOS.Spacing.xxxl)
+                        .padding(.top, NeurolineMemoryOS.Spacing.xl)
                         .padding(.horizontal, NeurolineMemoryOS.Spacing.xl)
 
                     Spacer(minLength: NeurolineMemoryOS.Spacing.xxl)
@@ -88,6 +89,19 @@ struct VoiceCaptureMemoryOS: View {
             ImportNotesView()
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
+        }
+        .onChange(of: viewModel.showUpgradePaywall) { _, show in
+            if show { showProUpgrade = true }
+        }
+        .sheet(isPresented: $showProUpgrade) {
+            NeurolineProView(
+                onDismiss: {
+                    showProUpgrade = false
+                    viewModel.showUpgradePaywall = false
+                },
+                mode: .inAppUpgrade,
+                upgradeSource: .thoughtLimit
+            )
         }
     }
 

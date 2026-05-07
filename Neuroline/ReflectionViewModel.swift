@@ -4,6 +4,8 @@ import Combine
 @MainActor
 final class ReflectionViewModel: ObservableObject {
     @Published var insights: [MemoryInsight] = []
+    /// Premium “memory is taking shape” card — not a completed `MemoryInsight`, not counted in reflection dedupe.
+    @Published var pendingMemoryBuild: ReflectionPendingMemoryDisplay?
     @Published var isLoading: Bool = false
     @Published var isGenerating: Bool = false
     @Published var errorMessage: String?
@@ -38,6 +40,7 @@ final class ReflectionViewModel: ObservableObject {
             hasEnoughData = recentThoughts.count >= 3
             guard hasEnoughData else {
                 insights = []
+                pendingMemoryBuild = nil
                 errorMessage = nil
                 #if DEBUG
                 print("🪞 Reflection not enough data. thoughts=\(recentThoughts.count)")
@@ -52,13 +55,17 @@ final class ReflectionViewModel: ObservableObject {
             if existing.isEmpty || insightsAreStale(existing) {
                 isGenerating = true
                 defer { isGenerating = false }
-                let generated = try await generateInsightsWithTimeout()
-                insights = Array(generated.prefix(4))
+                let outcome = try await generateInsightsWithTimeout(mode: .normal)
+                insights = Array(outcome.insights.prefix(4))
+                pendingMemoryBuild = outcome.pendingMemoryBuild
                 #if DEBUG
-                print("🪞 Generated insights count: \(generated.count)")
+                print("🪞 Generated insights count: \(outcome.insights.count)")
+                print("[Reflection] completedCardCount=\(insights.count)")
+                print("[Reflection] visiblePendingCardCount=\(pendingMemoryBuild != nil ? 1 : 0)")
                 #endif
             } else {
                 insights = Array(existing.prefix(4))
+                pendingMemoryBuild = nil
             }
             #if DEBUG
             print("🪞 Rendering dynamic insights count: \(insights.count)")
@@ -66,6 +73,7 @@ final class ReflectionViewModel: ObservableObject {
             errorMessage = nil
         } catch {
             insights = []
+            pendingMemoryBuild = nil
             errorMessage = "I couldn’t prepare reflections right now."
             CrashReportingService.shared.recordNonFatal(error, context: ["feature": "reflection", "stage": "load"])
         }
@@ -93,6 +101,7 @@ final class ReflectionViewModel: ObservableObject {
             hasEnoughData = recentThoughts.count >= 3
             guard hasEnoughData else {
                 insights = []
+                pendingMemoryBuild = nil
                 errorMessage = nil
                 #if DEBUG
                 print("🪞 Reflection refresh skipped. not enough thoughts=\(recentThoughts.count)")
@@ -100,11 +109,20 @@ final class ReflectionViewModel: ObservableObject {
                 return
             }
 
-            let generated = try await generateInsightsWithTimeout()
-            insights = Array(generated.prefix(4))
             #if DEBUG
-            print("🪞 Generated insights count: \(generated.count)")
+            let debugForce = UserDefaults.standard.bool(forKey: "neuroline.reflection.forceRegenerate")
+            let mode: ReflectionRefreshMode = debugForce ? .forceRegenerate : .normal
+            #else
+            let mode: ReflectionRefreshMode = .normal
+            #endif
+            let outcome = try await generateInsightsWithTimeout(mode: mode)
+            insights = Array(outcome.insights.prefix(4))
+            pendingMemoryBuild = outcome.pendingMemoryBuild
+            #if DEBUG
+            print("🪞 Generated insights count: \(outcome.insights.count)")
             print("🪞 Rendering dynamic insights count: \(insights.count)")
+            print("[Reflection] completedCardCount=\(insights.count)")
+            print("[Reflection] visiblePendingCardCount=\(pendingMemoryBuild != nil ? 1 : 0)")
             #endif
             errorMessage = nil
 
@@ -131,19 +149,19 @@ final class ReflectionViewModel: ObservableObject {
         return Date().timeIntervalSince(latestInsightDate) > maxInsightCacheAge
     }
 
-    private func generateInsightsWithTimeout() async throws -> [MemoryInsight] {
+    private func generateInsightsWithTimeout(mode: ReflectionRefreshMode) async throws -> ReflectionInsightsGenerationOutcome {
         let reflectionEngine = reflectionInsightEngine
         let timeout = insightGenerationTimeoutNanoseconds
-        return try await withThrowingTaskGroup(of: [MemoryInsight].self) { group in
+        return try await withThrowingTaskGroup(of: ReflectionInsightsGenerationOutcome.self) { group in
             group.addTask {
-                try await reflectionEngine.generateInsights(timeframeDays: 30)
+                try await reflectionEngine.generateInsights(timeframeDays: 30, refreshMode: mode)
             }
             group.addTask {
                 try await Task.sleep(nanoseconds: timeout)
                 throw ReflectionRefreshError.timeout
             }
 
-            let first = try await group.next() ?? []
+            let first = try await group.next() ?? ReflectionInsightsGenerationOutcome(insights: [], pendingMemoryBuild: nil)
             group.cancelAll()
             return first
         }

@@ -12,6 +12,7 @@ struct ImportNotesView: View {
     @State private var importResult: ImportCommitResult?
     @State private var selectedSource: ImportSource = .pastedText
     @State private var drafts: [ImportedThoughtDraft] = []
+    @State private var showProUpgrade = false
 
     private let importService: ImportService
 
@@ -210,6 +211,13 @@ struct ImportNotesView: View {
         ) { result in
             Task { await handleFileImport(result) }
         }
+        .sheet(isPresented: $showProUpgrade) {
+            NeurolineProView(
+                onDismiss: { showProUpgrade = false },
+                mode: .inAppUpgrade,
+                upgradeSource: .importLimit
+            )
+        }
             }
         }
     }
@@ -253,6 +261,9 @@ struct ImportNotesView: View {
             preview = result
             drafts = result.drafts
             errorMessage = nil
+        } catch let err as ImportAccessError {
+            errorMessage = err.errorDescription
+            if err == .freeTierThoughtCap { showProUpgrade = true }
         } catch {
             errorMessage = "I couldn’t parse this text."
         }
@@ -287,6 +298,9 @@ struct ImportNotesView: View {
                     )
                 }
                 errorMessage = nil
+            } catch let err as ImportAccessError {
+                errorMessage = err.errorDescription
+                if err == .freeTierThoughtCap { showProUpgrade = true }
             } catch {
                 errorMessage = "I couldn’t read this file. Please try another .txt or .md file."
             }
@@ -318,6 +332,7 @@ struct ImportNotesView: View {
             errorMessage = nil
         } catch let err as ImportAccessError {
             errorMessage = err.errorDescription
+            if err == .freeTierThoughtCap { showProUpgrade = true }
             CrashReportingService.shared.log("import_commit_blocked_client")
         } catch {
             errorMessage = "I couldn’t import some notes. Please try again."

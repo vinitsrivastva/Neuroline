@@ -94,6 +94,15 @@ private struct FakeEmbeddingRepository: ThoughtEmbeddingRepository {
         return embeddings
     }
 
+    func fetchEmbeddings(thoughtIds: [String], model: String?) async throws -> [ThoughtEmbedding] {
+        let idSet = Set(thoughtIds)
+        let scoped = embeddings.filter { idSet.contains($0.thoughtId) }
+        if let model {
+            return scoped.filter { $0.model == model }
+        }
+        return scoped
+    }
+
     func deleteEmbedding(thoughtId: String) async throws {}
 }
 

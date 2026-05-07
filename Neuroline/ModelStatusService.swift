@@ -18,24 +18,25 @@ final class ModelStatusService {
     }
 
     func loadStatus() async -> [ModelStatusItem] {
+        let appConfig = RemoteConfigService.shared.config
         let whisperExists = Bundle.main.url(forResource: WhisperModelConfig.fileName, withExtension: WhisperModelConfig.fileExtension, subdirectory: "Models") != nil
             || Bundle.main.url(forResource: WhisperModelConfig.fileName, withExtension: WhisperModelConfig.fileExtension) != nil
 
         let bgeExists = Bundle.main.url(forResource: LlamaEmbeddingModelConfig.fileName, withExtension: LlamaEmbeddingModelConfig.fileExtension, subdirectory: "Models") != nil
             || Bundle.main.url(forResource: LlamaEmbeddingModelConfig.fileName, withExtension: LlamaEmbeddingModelConfig.fileExtension) != nil
 
-        let smolExists = Bundle.main.url(forResource: LlamaGenerationModelConfig.fileName, withExtension: LlamaGenerationModelConfig.fileExtension, subdirectory: "Models") != nil
-            || Bundle.main.url(forResource: LlamaGenerationModelConfig.fileName, withExtension: LlamaGenerationModelConfig.fileExtension) != nil
+        let reflectionStatus: String = appConfig.featureReflectionEnabled ? "Active" : "Unavailable"
 
-        let localAnswersStatus: String
-        if generationService.modelIdentifier == "template-fallback" {
-            localAnswersStatus = smolExists ? "Simpler answers active" : "Unavailable"
-        } else {
-            localAnswersStatus = smolExists ? "Ready" : "Simpler answers active"
-        }
+        let voiceStatus: String = appConfig.featureVoiceCaptureEnabled
+            ? (whisperExists ? "Ready" : "Unavailable")
+            : "Unavailable"
 
-        let voiceStatus = whisperExists ? "Ready" : "Unavailable"
-        let memoryStatus = bgeExists ? "Ready" : "Unavailable"
+        let memoryStatus: String = appConfig.featureMemoryRecallEnabled
+            ? (bgeExists ? "Ready" : "Unavailable")
+            : "Unavailable"
+
+        let localAnswersStatus: String = reflectionStatus
+
         let onDeviceStatus = (whisperExists && bgeExists) ? "Active" : "Limited"
 
         return [
@@ -55,10 +56,10 @@ final class ModelStatusService {
             ),
             ModelStatusItem(
                 id: "local-answer",
-                title: "Memory answers",
-                purpose: "Creates short answers from your saved memories.",
+                title: "Reflection patterns",
+                purpose: "Highlights what keeps returning across your memories.",
                 statusText: localAnswersStatus,
-                detail: localAnswersStatus == "Ready" ? nil : "Recall still works with simpler answers."
+                detail: appConfig.featureReflectionEnabled ? nil : "Reflection is currently unavailable."
             ),
             ModelStatusItem(
                 id: "on-device-ai",

@@ -48,7 +48,7 @@ struct MemoryStreamView: View {
                 LazyVStack(spacing: 0) {
                     streamHeader
                         .padding(.horizontal, NeurolineMemoryOS.Spacing.lg)
-                        .padding(.top, NeurolineMemoryOS.Spacing.md)
+                        .padding(.top, NeurolineMemoryOS.Spacing.xl)
                         .opacity(headerAppeared ? 1 : 0)
                         .offset(y: headerAppeared ? 0 : -14)
                         .animation(

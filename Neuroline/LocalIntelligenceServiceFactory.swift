@@ -16,9 +16,9 @@ final class LocalIntelligenceServiceFactory {
     }
 
     static func makeReflectionSummaryService(generationService: LocalGenerationService) -> ReflectionSummaryService {
-        if LocalGenerationRuntimeConfig.useLocalGenerativeModel {
-            return LlamaReflectionSummaryService(generationService: generationService)
-        }
-        return RuleBasedReflectionSummaryService()
+        LlamaReflectionSummaryService(
+            generationService: generationService,
+            config: ReflectionGenerationConfig.current
+        )
     }
 }
