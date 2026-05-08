@@ -6,11 +6,6 @@
         <capability name="Safe area layout guides" minToolsVersion="9.0"/>
         <capability name="documents saved in the Xcode 8 format" minToolsVersion="8.0"/>
     </dependencies>
-    <customFonts key="customFonts">
-        <array key="Manrope-SemiBold.ttf">
-            <string>Manrope-SemiBold</string>
-        </array>
-    </customFonts>
     <scenes>
         <!--View Controller-->
         <scene sceneID="LS-SCN-0001">
@@ -20,19 +15,19 @@
                         <rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
                         <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
                         <subviews>
-                            <label opaque="NO" userInteractionEnabled="NO" contentMode="left" text="Neuroline" textAlignment="center" lineBreakMode="middleTruncation" baselineAdjustment="alignBaselines" adjustsFontSizeToFit="NO" translatesAutoresizingMaskIntoConstraints="NO" id="LS-LABEL-0001">
-                                <rect key="frame" x="78.666666666666671" y="350.66666666666669" width="235.66666666666663" height="54.666666666666686"/>
-                                <fontDescription key="fontDescription" name="Manrope-SemiBold" family="Manrope" pointSize="40"/>
-                                <color key="textColor" red="0.28627450980000002" green="0.2156862745" blue="0.57254901960000004" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
-                                <nil key="highlightedColor"/>
-                            </label>
+                            <imageView clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleAspectFit" horizontalHuggingPriority="251" verticalHuggingPriority="251" image="logo-outline.png" translatesAutoresizingMaskIntoConstraints="NO" id="LS-IMAGE-0001">
+                                <rect key="frame" x="126.66666666666669" y="356" width="140" height="140"/>
+                                <constraints>
+                                    <constraint firstAttribute="height" constant="140" id="LS-IMAGE-HEIGHT"/>
+                                    <constraint firstAttribute="width" constant="140" id="LS-IMAGE-WIDTH"/>
+                                </constraints>
+                            </imageView>
                         </subviews>
                         <viewLayoutGuide key="safeArea" id="LS-SAFE-0001"/>
                         <color key="backgroundColor" red="0.96862745100000003" green="0.96078431370000006" blue="1" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
                         <constraints>
-                            <constraint firstItem="LS-LABEL-0001" firstAttribute="centerX" secondItem="LS-VIEW-0001" secondAttribute="centerX" id="LS-C-0001"/>
-                            <constraint firstItem="LS-LABEL-0001" firstAttribute="centerY" secondItem="LS-VIEW-0001" secondAttribute="centerY" constant="-48" id="LS-C-0002"/>
-                            <constraint firstItem="LS-LABEL-0001" firstAttribute="width" secondItem="LS-VIEW-0001" secondAttribute="width" multiplier="0.6" id="LS-C-0003"/>
+                            <constraint firstItem="LS-IMAGE-0001" firstAttribute="centerX" secondItem="LS-VIEW-0001" secondAttribute="centerX" id="LS-IMAGE-CENTER-X"/>
+                            <constraint firstItem="LS-IMAGE-0001" firstAttribute="centerY" secondItem="LS-VIEW-0001" secondAttribute="centerY" id="LS-IMAGE-CENTER-Y"/>
                         </constraints>
                     </view>
                 </viewController>
@@ -41,4 +36,7 @@
             <point key="canvasLocation" x="-407" y="-13"/>
         </scene>
     </scenes>
+    <resources>
+        <image name="logo-outline.png" width="1024" height="1024"/>
+    </resources>
 </document>

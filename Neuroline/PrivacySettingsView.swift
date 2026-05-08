@@ -4,6 +4,7 @@ struct PrivacySettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @StateObject private var viewModel = PrivacySettingsViewModel()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.openURL) private var openURL
     @AppStorage("neuroline.isPro") private var isPro = false
     let showsDoneButton: Bool
 
@@ -11,6 +12,7 @@ struct PrivacySettingsView: View {
     @State private var headerVisible = false
     @State private var contentVisible = false
     @State private var storageExpanded = false
+    @State private var headerScrollOffset: CGFloat = 0
 
     init(showsDoneButton: Bool = true) {
         self.showsDoneButton = showsDoneButton
@@ -22,6 +24,15 @@ struct PrivacySettingsView: View {
 
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: NeurolineMemoryOS.Spacing.lg) {
+                    GeometryReader { proxy in
+                        Color.clear
+                            .preference(
+                                key: HeaderScrollOffsetPreferenceKey.self,
+                                value: proxy.frame(in: .named("privacySettingsScroll")).minY
+                            )
+                    }
+                    .frame(height: 0)
+
                     header
                         .opacity(headerVisible ? 1 : 0)
                         .offset(y: headerVisible ? 0 : -8)
@@ -86,6 +97,13 @@ struct PrivacySettingsView: View {
                 .padding(.horizontal, NeurolineMemoryOS.Spacing.xl)
                 .padding(.top, NeurolineMemoryOS.Spacing.xl)
             }
+            .coordinateSpace(name: "privacySettingsScroll")
+            .onPreferenceChange(HeaderScrollOffsetPreferenceKey.self) { offset in
+                headerScrollOffset = offset
+            }
+        }
+        .overlay(alignment: .top) {
+            compactCenteredHeader
         }
         .sheet(isPresented: $showProSheet) {
             NeurolineProView(
@@ -153,6 +171,42 @@ struct PrivacySettingsView: View {
                 .accessibilityLabel("Close settings")
             }
         }
+    }
+
+    private var compactCenteredHeader: some View {
+        GeometryReader { proxy in
+            let topInset = proxy.safeAreaInsets.top
+            let progress = min(max((-headerScrollOffset - 16) / 40, 0), 1)
+
+            ZStack(alignment: .bottom) {
+                Rectangle()
+                    .fill(.ultraThinMaterial)
+                    .opacity(0.90 * progress)
+
+                HStack {
+                    Spacer()
+                    Text("Privacy & Settings")
+                        .font(NeurolineMemoryOS.Typography.bodyMedium())
+                        .foregroundStyle(NeurolineMemoryOS.Colors.textPrimary)
+                        .opacity(progress)
+                    Spacer()
+                }
+                .padding(.bottom, 10)
+
+                Rectangle()
+                    .fill(NeurolineMemoryOS.Colors.borderSubtle.opacity(0.65))
+                    .frame(height: 0.5)
+                    .opacity(progress)
+            }
+            .frame(height: topInset + 44, alignment: .bottom)
+            .ignoresSafeArea(edges: .top)
+            .animation(
+                reduceMotion ? .none : .easeInOut(duration: 0.2),
+                value: progress
+            )
+            .allowsHitTesting(false)
+        }
+        .frame(height: 88)
     }
 
     // MARK: - Pro Upgrade Card
@@ -501,6 +555,10 @@ struct PrivacySettingsView: View {
                 thinDivider
                 legalRow(icon: "doc.text",           title: "Terms of Use")
                 thinDivider
+                actionRow(icon: "creditcard", title: "Manage Subscription") {
+                    openManageSubscription()
+                }
+                thinDivider
                 legalRow(icon: "list.bullet.rectangle", title: "Legal & Attribution")
             }
         }
@@ -715,6 +773,34 @@ struct PrivacySettingsView: View {
         .accessibilityAddTraits(.isButton)
     }
 
+    private func actionRow(icon: String, title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: icon)
+                    .font(.neurolineRounded(12, weight: .medium))
+                    .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
+                    .frame(width: 20)
+                Text(title)
+                    .font(NeurolineMemoryOS.Typography.body())
+                    .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.neurolineRounded(10, weight: .semibold))
+                    .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
+            }
+            .padding(.vertical, 6)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(.isButton)
+    }
+
+    private func openManageSubscription() {
+        guard let url = URL(string: "https://apps.apple.com/account/subscriptions") else { return }
+        openURL(url)
+    }
+
     private func toastBanner(_ message: String) -> some View {
         memoryOSCard {
             HStack(spacing: NeurolineMemoryOS.Spacing.sm) {
@@ -738,6 +824,13 @@ struct PrivacySettingsView: View {
         Rectangle()
             .fill(NeurolineMemoryOS.Colors.borderSubtle.opacity(0.6))
             .frame(height: 0.5)
+    }
+}
+
+private struct HeaderScrollOffsetPreferenceKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = nextValue()
     }
 }
 

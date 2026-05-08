@@ -123,7 +123,7 @@ struct NeurolineProView: View {
                 onboardingSelection = .pro
             }
             if !remoteConfig.config.showYearlyPlan, vm.selectedBilling == .yearly {
-                vm.selectedBilling = .monthly
+                vm.selectedBilling = .weekly
             }
 
             DispatchQueue.main.async {
@@ -460,8 +460,8 @@ struct NeurolineProView: View {
 
     private var visibleBillingOptions: [SubscriptionViewModel.BillingOption] {
         remoteConfig.config.showYearlyPlan
-            ? SubscriptionViewModel.BillingOption.allCases
-            : [.monthly]
+            ? [.weekly, .monthly, .yearly]
+            : [.weekly, .monthly]
     }
 
     private var billingToggle: some View {
@@ -534,11 +534,11 @@ struct NeurolineProView: View {
     private var priceDisplay: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(alignment: .firstTextBaseline, spacing: 3) {
-                Text(vm.selectedBilling == .monthly ? vm.monthlyPrice : vm.yearlyPrice)
+                Text(priceValueForSelectedBilling)
                     .font(.custom("Manrope-Bold", size: 44))
                     .foregroundStyle(NeurolineMemoryOS.Colors.textPrimary)
                     .contentTransition(.opacity)
-                Text(vm.selectedBilling == .monthly ? "/ month" : "/ year")
+                Text(priceUnitForSelectedBilling)
                     .font(NeurolineMemoryOS.Typography.body())
                     .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
                     .contentTransition(.opacity)
@@ -827,7 +827,11 @@ struct NeurolineProView: View {
         case .onboardingChoice:
             return onboardingSelection == .free ? "Continue Free" : "Start Pro"
         case .inAppUpgrade:
-            return vm.selectedBilling == .monthly ? "Upgrade Monthly" : "Upgrade Yearly"
+            switch vm.selectedBilling {
+            case .weekly: return "Upgrade Weekly"
+            case .monthly: return "Upgrade Monthly"
+            case .yearly: return "Upgrade Yearly"
+            }
         }
     }
 
@@ -855,13 +859,39 @@ struct NeurolineProView: View {
         switch mode {
         case .onboardingChoice:
             if onboardingSelection == .free { return "Starts with the Free Starter plan" }
-            return vm.selectedBilling == .monthly
-                ? "Starts monthly Pro subscription at \(vm.monthlyPrice) per month"
-                : "Starts yearly Pro subscription at \(vm.yearlyPrice) per year"
+            switch vm.selectedBilling {
+            case .weekly:
+                return "Starts weekly Pro subscription at \(vm.weeklyPrice) per week"
+            case .monthly:
+                return "Starts monthly Pro subscription at \(vm.monthlyPrice) per month"
+            case .yearly:
+                return "Starts yearly Pro subscription at \(vm.yearlyPrice) per year"
+            }
         case .inAppUpgrade:
-            return vm.selectedBilling == .monthly
-                ? "Upgrades to monthly Pro at \(vm.monthlyPrice) per month"
-                : "Upgrades to yearly Pro at \(vm.yearlyPrice) per year"
+            switch vm.selectedBilling {
+            case .weekly:
+                return "Upgrades to weekly Pro at \(vm.weeklyPrice) per week"
+            case .monthly:
+                return "Upgrades to monthly Pro at \(vm.monthlyPrice) per month"
+            case .yearly:
+                return "Upgrades to yearly Pro at \(vm.yearlyPrice) per year"
+            }
+        }
+    }
+
+    private var priceValueForSelectedBilling: String {
+        switch vm.selectedBilling {
+        case .weekly: return vm.weeklyPrice
+        case .monthly: return vm.monthlyPrice
+        case .yearly: return vm.yearlyPrice
+        }
+    }
+
+    private var priceUnitForSelectedBilling: String {
+        switch vm.selectedBilling {
+        case .weekly: return "/ week"
+        case .monthly: return "/ month"
+        case .yearly: return "/ year"
         }
     }
 

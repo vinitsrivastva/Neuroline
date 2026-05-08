@@ -46,7 +46,18 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
         #if canImport(RevenueCat)
         Purchases.logLevel = .warn
-        Purchases.configure(withAPIKey: "test_UopxgVjRSIaxUUxslTvhztNGSQq")
+        let revenueCatKey = (Bundle.main.object(forInfoDictionaryKey: "REVENUECAT_API_KEY") as? String ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if !revenueCatKey.isEmpty {
+            Purchases.configure(withAPIKey: revenueCatKey)
+            Task { @MainActor in
+                await syncProStatusFromRevenueCat()
+            }
+        } else {
+            #if DEBUG
+            print("[RevenueCat] Missing REVENUECAT_API_KEY in Info.plist.")
+            #endif
+        }
         #endif
 
         UNUserNotificationCenter.current().delegate = self
@@ -149,4 +160,29 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         }
     }
 }
+
+#if canImport(RevenueCat)
+private extension AppDelegate {
+    func syncProStatusFromRevenueCat() async {
+        do {
+            let info = try await Purchases.shared.customerInfo()
+            let entitlementIdentifiers = ["Neuroline Pro", "neuroline_pro"]
+            let hasNamedEntitlement = entitlementIdentifiers.contains { key in
+                info.entitlements[key]?.isActive == true
+            }
+            let hasAnyActiveEntitlement = !info.entitlements.active.isEmpty
+            let isActive = hasNamedEntitlement || hasAnyActiveEntitlement
+            UserDefaults.standard.set(isActive, forKey: "neuroline.isPro")
+        } catch {
+            #if DEBUG
+            print("[RevenueCat] Failed to sync subscription at launch: \(error.localizedDescription)")
+            #endif
+            CrashReportingService.shared.recordNonFatal(
+                error,
+                context: ["feature": "subscription", "stage": "launch_sync"]
+            )
+        }
+    }
+}
+#endif
 

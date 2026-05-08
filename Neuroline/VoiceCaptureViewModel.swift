@@ -164,6 +164,7 @@ final class VoiceCaptureViewModel: ObservableObject {
             state = .transcribed
             recorderService.deleteRecording(at: audioURL)
             lastAudioURL = nil
+            await presentPaywallIfThoughtQuotaReached()
         } catch {
             if let whisperError = error as? WhisperTranscriptionError, whisperError == .emptyTranscript {
                 // Silent discard for empty/blank captures.
@@ -225,25 +226,21 @@ final class VoiceCaptureViewModel: ObservableObject {
             print("DB save started main_thread=\(Thread.isMainThread)")
             #endif
 
-            isSavingThought = true
-            saveStatusMessage = "Saving thought…"
-
-            defer { isSavingThought = false }
-
             do {
-                let isPro = UserDefaults.standard.bool(forKey: "neuroline.isPro")
-                let rc = await MainActor.run { RemoteConfigService.shared.config }
-                let currentCount = try await thoughtRepository.countThoughts()
-                guard PlanLimitsProvider.canAddThought(currentCount: currentCount, isPro: isPro, config: rc) else {
+                let canSave = try await canSaveMoreThoughtsUnderFreePlan()
+                guard canSave else {
                     let message = "You’ve reached your Free Starter memory space. Upgrade to capture more thoughts privately."
                     CrashReportingService.shared.log("capture_save_blocked_thought_quota")
                     memoryConnectionStatusMessage = nil
                     lastCaptureSavedThoughtId = nil
                     errorMessage = message
-                    state = .failed(message)
                     showUpgradePaywall = true
                     return
                 }
+
+                isSavingThought = true
+                saveStatusMessage = "Saving thought…"
+                defer { isSavingThought = false }
 
                 let savedThought = try await thoughtRepository.createThought(
                     content: content,
@@ -290,6 +287,23 @@ final class VoiceCaptureViewModel: ObservableObject {
                 state = .failed(message)
             }
         }
+    }
+
+    private func presentPaywallIfThoughtQuotaReached() async {
+        do {
+            let canSave = try await canSaveMoreThoughtsUnderFreePlan()
+            guard !canSave else { return }
+            showUpgradePaywall = true
+        } catch {
+            // Keep capture flow resilient; quota check failure should not break transcription UX.
+        }
+    }
+
+    private func canSaveMoreThoughtsUnderFreePlan() async throws -> Bool {
+        let isPro = UserDefaults.standard.bool(forKey: "neuroline.isPro")
+        let rc = await MainActor.run { RemoteConfigService.shared.config }
+        let currentCount = try await thoughtRepository.countThoughts()
+        return PlanLimitsProvider.canAddThought(currentCount: currentCount, isPro: isPro, config: rc)
     }
 
     func openSystemSettings() {

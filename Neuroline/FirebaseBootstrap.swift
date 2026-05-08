@@ -5,19 +5,36 @@ import FirebaseCore
 #endif
 
 enum FirebaseBootstrap {
-    /// Runs `FirebaseApp.configure()` exactly when `GoogleService-Info.plist` is present — avoids crashing when the plist is not in the repo yet.
+    /// Runs `FirebaseApp.configure()` when the environment-specific plist is present.
     @discardableResult
     static func configureIfPlistPresent() -> Bool {
         #if canImport(FirebaseCore)
-        guard Bundle.main.url(forResource: "GoogleService-Info", withExtension: "plist") != nil else {
+        let fileName: String = {
+            switch AppEnvironment.current {
+            case .development:
+                return "GoogleService-Info-Dev"
+            case .production:
+                return "GoogleService-Info-Prod"
+            }
+        }()
+
+        guard let url = Bundle.main.url(forResource: fileName, withExtension: "plist") else {
             #if DEBUG
-            print("[Firebase] Configured=false (GoogleService-Info.plist missing). Remote Config + Crashlytics use safe local defaults.")
+            print("[Firebase] Configured=false (\(fileName).plist missing). Remote Config + Crashlytics use safe local defaults.")
             #endif
             return false
         }
-        FirebaseApp.configure()
+
+        guard let options = FirebaseOptions(contentsOfFile: url.path) else {
+            #if DEBUG
+            print("[Firebase] Configured=false (\(fileName).plist invalid).")
+            #endif
+            return false
+        }
+
+        FirebaseApp.configure(options: options)
         #if DEBUG
-        print("[Firebase] Configured=true")
+        print("[Firebase] Configured=true (\(fileName).plist)")
         #endif
         return true
         #else

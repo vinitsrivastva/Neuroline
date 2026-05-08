@@ -14,6 +14,7 @@ final class SubscriptionViewModel: ObservableObject {
     // MARK: - Billing Option
 
     enum BillingOption: String, CaseIterable, Identifiable {
+        case weekly  = "Weekly"
         case monthly = "Monthly"
         case yearly  = "Yearly"
         var id: String { rawValue }
@@ -21,7 +22,7 @@ final class SubscriptionViewModel: ObservableObject {
 
     // MARK: - UI State
 
-    @Published var selectedBilling: BillingOption = .yearly
+    @Published var selectedBilling: BillingOption = .monthly
     @Published var isPurchasing = false
     @Published var isRestoring  = false
     @Published var isLoadingProducts = false
@@ -31,11 +32,13 @@ final class SubscriptionViewModel: ObservableObject {
 
     // MARK: - Price Strings
 
+    var weeklyPrice: String = "$3.99"
     var monthlyPrice: String = "$5.99"
     var yearlyPrice:  String = "$49.99"
     var lifetimePrice: String = "$149.99"
     var yearlySavingsLabel: String? = "Best value"
     var yearlyPerMonthNote: String? = "≈ $4.17 / month"
+    private var weeklyPackageIdentifier = "weekly"
     private var monthlyPackageIdentifier = "monthly"
     private var yearlyPackageIdentifier = "yearly"
     private var lifetimePackageIdentifier = "lifetime"
@@ -43,9 +46,14 @@ final class SubscriptionViewModel: ObservableObject {
     // MARK: - Computed
 
     var currentDisplayPrice: String {
-        selectedBilling == .monthly
-            ? "\(monthlyPrice) / month"
-            : "\(yearlyPrice) / year"
+        switch selectedBilling {
+        case .weekly:
+            return "\(weeklyPrice) / week"
+        case .monthly:
+            return "\(monthlyPrice) / month"
+        case .yearly:
+            return "\(yearlyPrice) / year"
+        }
     }
 
     var isBusy: Bool { isPurchasing || isRestoring }
@@ -68,7 +76,9 @@ final class SubscriptionViewModel: ObservableObject {
         Task { @MainActor in
             defer { isPurchasing = false }
             do {
-                if selectedBilling == .monthly {
+                if selectedBilling == .weekly {
+                    try await purchase(packageIdentifier: weeklyPackageIdentifier)
+                } else if selectedBilling == .monthly {
                     try await purchase(packageIdentifier: monthlyPackageIdentifier)
                 } else {
                     try await purchase(packageIdentifier: yearlyPackageIdentifier)
@@ -126,6 +136,10 @@ final class SubscriptionViewModel: ObservableObject {
                 return
             }
 
+            if let weekly = resolvePackage(in: current.availablePackages, key: "weekly") {
+                weeklyPrice = weekly.storeProduct.localizedPriceString
+                weeklyPackageIdentifier = weekly.identifier
+            }
             if let monthly = resolvePackage(in: current.availablePackages, key: "monthly") {
                 monthlyPrice = monthly.storeProduct.localizedPriceString
                 monthlyPackageIdentifier = monthly.identifier
