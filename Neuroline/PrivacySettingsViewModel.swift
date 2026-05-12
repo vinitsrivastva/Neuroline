@@ -1,5 +1,8 @@
 import Foundation
 import Combine
+#if canImport(RevenueCat)
+import RevenueCat
+#endif
 
 @MainActor
 final class PrivacySettingsViewModel: ObservableObject {
@@ -10,6 +13,7 @@ final class PrivacySettingsViewModel: ObservableObject {
     @Published var exportURL: URL?
     @Published var showDeleteConfirmation = false
     @Published var toastMessage: String?
+    @Published var isRestoringPurchases = false
     @Published var notificationSettings: NeurolineNotificationSettings = .default
 
     private let modelStatusService: ModelStatusService
@@ -17,6 +21,7 @@ final class PrivacySettingsViewModel: ObservableObject {
     private let deletionService: DataDeletionService
     private let exportService: DataExportService
     private let notificationManager: NotificationManager
+    private let entitlementIdentifiers = ["Neuroline Pro", "neuroline_pro"]
 
     init(
         modelStatusService: ModelStatusService = ModelStatusService(),
@@ -75,6 +80,52 @@ final class PrivacySettingsViewModel: ObservableObject {
 
     func formatBytes(_ bytes: Int64) -> String {
         storageUsageService.formatBytes(bytes)
+    }
+
+    func restorePurchases() async {
+        guard !isRestoringPurchases else { return }
+        isRestoringPurchases = true
+        defer { isRestoringPurchases = false }
+        errorState = nil
+        toastMessage = nil
+
+        #if canImport(RevenueCat)
+        do {
+            let info = try await Purchases.shared.restorePurchases()
+            let hasNamedEntitlement = entitlementIdentifiers.contains { key in
+                info.entitlements[key]?.isActive == true
+            }
+            let hasAnyActiveEntitlement = !info.entitlements.active.isEmpty
+            let isActive = hasNamedEntitlement || hasAnyActiveEntitlement
+            UserDefaults.standard.set(isActive, forKey: "neuroline.isPro")
+
+            if isActive {
+                toastMessage = "Your Neuroline access has been restored."
+            } else {
+                errorState = AppErrorState(
+                    message: "No previous purchases were found for this Apple account.",
+                    actionTitle: nil
+                )
+            }
+            #if DEBUG
+            print("[Settings] restore finished active=\(isActive)")
+            #endif
+        } catch {
+            errorState = AppErrorState(
+                message: "We couldn’t restore purchases right now. Please try again.",
+                actionTitle: nil
+            )
+            CrashReportingService.shared.recordNonFatal(error, context: ["feature": "settings", "stage": "restore"])
+            #if DEBUG
+            print("[Settings] restore failed: \(error.localizedDescription)")
+            #endif
+        }
+        #else
+        errorState = AppErrorState(
+            message: "We couldn’t restore purchases right now. Please try again.",
+            actionTitle: nil
+        )
+        #endif
     }
 
     func updateNotificationSettings(_ mutate: (inout NeurolineNotificationSettings) -> Void) async {

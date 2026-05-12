@@ -8,6 +8,9 @@ struct AppRemoteConfig: Equatable, Sendable {
     let appForceUpdateEnabled: Bool
     let appSoftUpdateEnabled: Bool
     let appStoreURL: String
+    let appUpdateTitle: String
+    let appUpdateMessage: String
+    let appUpdateWhatsNewItems: String
 
     let featureMemoryRecallEnabled: Bool
     let featureReflectionEnabled: Bool
@@ -34,6 +37,9 @@ struct AppRemoteConfig: Equatable, Sendable {
         appForceUpdateEnabled: false,
         appSoftUpdateEnabled: false,
         appStoreURL: "",
+        appUpdateTitle: "",
+        appUpdateMessage: "",
+        appUpdateWhatsNewItems: "[]",
         featureMemoryRecallEnabled: true,
         featureReflectionEnabled: true,
         featureImportEnabled: true,

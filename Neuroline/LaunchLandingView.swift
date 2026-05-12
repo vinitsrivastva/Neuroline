@@ -7,55 +7,69 @@ struct AppLaunchRootView: View {
     @State private var splashDone = false
     @State private var onboardingDone = false
     @State private var planSelectionDone = false
-    @ObservedObject private var remoteConfig = RemoteConfigService.shared
     @ObservedObject private var shareImports = ShareImportCoordinator.shared
-    @State private var showSoftUpdatePrompt = false
+    @ObservedObject private var remoteConfig = RemoteConfigService.shared
+    @StateObject private var appUpdateViewModel = AppUpdateViewModel()
+    @Environment(\.scenePhase) private var scenePhase
 
     // Persisted: plan selection is shown exactly once — after the user's first onboarding.
     @AppStorage("neuroline.hasCompletedPlanChoice") private var hasCompletedPlanChoice = false
+
+    private var hasActiveUpdateModal: Bool {
+        appUpdateViewModel.state != .none
+    }
+
     var body: some View {
         ZStack {
-            // Main app — shown after full flow completes
-            if splashDone && onboardingDone && (planSelectionDone || hasCompletedPlanChoice) {
-                NeurolineMobileAppView()
-                    .transition(.opacity)
-                    .zIndex(0)
+            Group {
+                // Main app — shown after full flow completes
+                if splashDone && onboardingDone && (planSelectionDone || hasCompletedPlanChoice) {
+                    NeurolineMobileAppView()
+                        .transition(.opacity)
+                        .zIndex(0)
 
-            // Plan selection — shown once, the first time onboarding finishes
-            } else if splashDone && onboardingDone {
-                NeurolineProView(
-                    onContinueFree: { completePlanSelection() },
-                    onDismiss: { completePlanSelection() },
-                    mode: .onboardingChoice
+                // Plan selection — shown once, the first time onboarding finishes
+                } else if splashDone && onboardingDone {
+                    NeurolineProView(
+                        onContinueFree: { completePlanSelection() },
+                        onDismiss: { completePlanSelection() },
+                        mode: .onboardingChoice
+                    )
+                    .transition(.opacity)
+                    .zIndex(1)
+
+                // Onboarding — shown on every launch
+                } else if splashDone {
+                    OnboardingView {
+                        withAnimation(.easeInOut(duration: 0.3)) {
+                            onboardingDone = true
+                        }
+                    }
+                    .transition(.opacity)
+                    .zIndex(2)
+
+                // Splash
+                } else {
+                    LaunchLandingView {
+                        withAnimation(.easeInOut(duration: 0.35)) {
+                            splashDone = true
+                        }
+                    }
+                    .transition(.opacity)
+                    .zIndex(3)
+                }
+            }
+            .blur(radius: hasActiveUpdateModal ? 3.5 : 0)
+            .allowsHitTesting(!hasActiveUpdateModal)
+
+            if appUpdateViewModel.state != .none {
+                AppUpdateModalView(
+                    state: appUpdateViewModel.state,
+                    onUpdate: { appUpdateViewModel.updateNow() },
+                    onLater: { appUpdateViewModel.dismissSoftIfAllowed() }
                 )
                 .transition(.opacity)
-                .zIndex(1)
-
-            // Onboarding — shown on every launch
-            } else if splashDone {
-                OnboardingView {
-                    withAnimation(.easeInOut(duration: 0.3)) {
-                        onboardingDone = true
-                    }
-                }
-                .transition(.opacity)
-                .zIndex(2)
-
-            // Splash
-            } else {
-                LaunchLandingView {
-                    withAnimation(.easeInOut(duration: 0.35)) {
-                        splashDone = true
-                    }
-                }
-                .transition(.opacity)
-                .zIndex(3)
-            }
-
-            if AppVersionChecker.shouldForceUpdate(config: remoteConfig.config) {
-                ForceUpdateBlockingView(storeURLString: remoteConfig.config.appStoreURL)
-                    .transition(.opacity)
-                    .zIndex(5000)
+                .zIndex(5000)
             }
         }
         .animation(.easeInOut(duration: 0.3), value: splashDone)
@@ -63,13 +77,14 @@ struct AppLaunchRootView: View {
         .animation(.easeInOut(duration: 0.3), value: planSelectionDone)
         .onAppear {
             CrashReportingService.shared.setOnboardingCompleted(UserDefaults.standard.bool(forKey: OnboardingStateStore.key))
-            reconcileUpdatePromptVisibility()
+            Task { await appUpdateViewModel.loadOnLaunchIfNeeded() }
         }
-        .onChange(of: remoteConfig.config) { _, _ in reconcileUpdatePromptVisibility() }
-        .sheet(isPresented: $showSoftUpdatePrompt) {
-            SoftUpdatePromptSheet(storeURLString: remoteConfig.config.appStoreURL) {
-                showSoftUpdatePrompt = false
-            }
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active else { return }
+            Task { await appUpdateViewModel.refresh() }
+        }
+        .onChange(of: remoteConfig.config) { _, _ in
+            Task { await appUpdateViewModel.refresh() }
         }
         .sheet(item: $shareImports.presentedPayload) { token in
             ImportedShareReviewView(payloadId: token.id)
@@ -84,13 +99,6 @@ struct AppLaunchRootView: View {
         }
     }
 
-    private func reconcileUpdatePromptVisibility() {
-        guard !AppVersionChecker.shouldForceUpdate(config: remoteConfig.config) else {
-            showSoftUpdatePrompt = false
-            return
-        }
-        showSoftUpdatePrompt = SoftUpdateDismissStore.offerSoft(config: remoteConfig.config)
-    }
 }
 
 // MARK: - Launch Landing (Splash) View
@@ -156,7 +164,7 @@ private struct LaunchLandingView: View {
                 // ── Value Pillars ─────────────────────────────────────
                 VStack(spacing: 12) {
                     pillar(icon: "lock.fill",        title: "Private by design",    detail: "Everything stays on your iPhone")
-                    pillar(icon: "cpu",              title: "Private memory features",detail: "Private memory that stays with you")
+                    pillar(icon: "link",              title: "Connected memory",     detail: "Thoughts that reconnect naturally")
                     pillar(icon: "sparkles",         title: "Your memory, evolved",  detail: "Capture, recall, and reflect")
                 }
                 .padding(.horizontal, NeurolineMemoryOS.Spacing.xl)

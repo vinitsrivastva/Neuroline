@@ -10,6 +10,7 @@ struct OnboardingView: View {
     @StateObject private var appearanceManager = AppearanceManager.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var currentPage = 0
+    @State private var activeLegalDocument: LegalDocumentType?
 
     private let totalPages = 5
 
@@ -91,12 +92,27 @@ struct OnboardingView: View {
                     ) {
                         handleContinue()
                     }
+
+                    HStack(spacing: 16) {
+                        Button("Privacy Policy") { activeLegalDocument = .privacyPolicy }
+                        Text("·")
+                            .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary.opacity(0.6))
+                        Button("Terms of Service") { activeLegalDocument = .termsOfService }
+                    }
+                    .font(NeurolineMemoryOS.Typography.caption())
+                    .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
+                    .buttonStyle(.plain)
                 }
                 .padding(.horizontal, NeurolineMemoryOS.Spacing.xl)
                 .padding(.bottom, NeurolineMemoryOS.Spacing.xxl)
             }
         }
         .preferredColorScheme(appearanceManager.currentMode.colorScheme)
+        .sheet(item: $activeLegalDocument) { documentType in
+            LegalWebViewSheet(documentType: documentType) {
+                activeLegalDocument = nil
+            }
+        }
     }
 
     // MARK: - Actions

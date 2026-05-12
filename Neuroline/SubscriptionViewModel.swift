@@ -10,6 +10,13 @@ import RevenueCat
 
 @MainActor
 final class SubscriptionViewModel: ObservableObject {
+    enum RestoreState: Equatable {
+        case idle
+        case restoring
+        case restored
+        case notFound
+        case failed
+    }
 
     // MARK: - Billing Option
 
@@ -27,8 +34,10 @@ final class SubscriptionViewModel: ObservableObject {
     @Published var isRestoring  = false
     @Published var isLoadingProducts = false
     @Published var errorMessage: String? = nil
+    @Published var infoMessage: String? = nil
     @Published var showRevenueCatPaywall = false
     @Published var hasProEntitlement = false
+    @Published var restoreState: RestoreState = .idle
 
     // MARK: - Price Strings
 
@@ -71,6 +80,7 @@ final class SubscriptionViewModel: ObservableObject {
     func purchase() {
         guard !isBusy else { return }
         errorMessage = nil
+        infoMessage = nil
         isPurchasing = true
 
         Task { @MainActor in
@@ -93,16 +103,40 @@ final class SubscriptionViewModel: ObservableObject {
     func restore() {
         guard !isBusy else { return }
         errorMessage = nil
+        infoMessage = nil
         isRestoring = true
+        restoreState = .restoring
 
         Task { @MainActor in
             defer { isRestoring = false }
+            #if canImport(RevenueCat)
             do {
-                try await restorePurchases()
+                let info = try await restorePurchases()
+                updateProState(from: info)
+                let isActive = isProActive(in: info)
+                if isActive {
+                    restoreState = .restored
+                    infoMessage = "Your Neuroline access has been restored."
+                } else {
+                    restoreState = .notFound
+                    errorMessage = "No previous purchases were found for this Apple account."
+                }
+                await refreshCustomerInfo()
+                #if DEBUG
+                print("[Subscription] restore finished active=\(isActive)")
+                #endif
             } catch {
+                restoreState = .failed
                 CrashReportingService.shared.recordNonFatal(error, context: ["feature": "subscription", "stage": "restore"])
-                errorMessage = error.localizedDescription
+                errorMessage = "We couldn’t restore purchases right now. Please try again."
+                #if DEBUG
+                print("[Subscription] restore failed: \(error.localizedDescription)")
+                #endif
             }
+            #else
+            restoreState = .failed
+            errorMessage = "We couldn’t restore purchases right now. Please try again."
+            #endif
         }
     }
 
@@ -131,8 +165,14 @@ final class SubscriptionViewModel: ObservableObject {
         defer { isLoadingProducts = false }
         do {
             let offerings = try await Purchases.shared.offerings()
+            #if DEBUG
+            logOfferingsDiagnostics(offerings)
+            #endif
             guard let current = offerings.current else {
                 errorMessage = "No active offering found. Check RevenueCat dashboard."
+                #if DEBUG
+                print("[RevenueCat] offerings.current is nil")
+                #endif
                 return
             }
 
@@ -153,6 +193,9 @@ final class SubscriptionViewModel: ObservableObject {
                 lifetimePackageIdentifier = lifetime.identifier
             }
         } catch {
+            #if DEBUG
+            logOfferingsFetchFailure(error)
+            #endif
             CrashReportingService.shared.recordNonFatal(error, context: ["feature": "subscription", "stage": "offerings"])
             errorMessage = "Couldn’t load subscription options. Please try again."
         }
@@ -179,20 +222,52 @@ final class SubscriptionViewModel: ObservableObject {
         updateProState(from: result.customerInfo)
     }
 
-    private func restorePurchases() async throws {
-        let info = try await Purchases.shared.restorePurchases()
-        updateProState(from: info)
+    private func restorePurchases() async throws -> CustomerInfo {
+        try await Purchases.shared.restorePurchases()
     }
 
     private func updateProState(from customerInfo: CustomerInfo) {
+        let isActive = isProActive(in: customerInfo)
+        hasProEntitlement = isActive
+        UserDefaults.standard.set(isActive, forKey: "neuroline.isPro")
+    }
+
+    private func isProActive(in customerInfo: CustomerInfo) -> Bool {
         let hasNamedEntitlement = entitlementIdentifiers.contains { key in
             customerInfo.entitlements[key]?.isActive == true
         }
         let hasAnyActiveEntitlement = !customerInfo.entitlements.active.isEmpty
-        let isActive = hasNamedEntitlement || hasAnyActiveEntitlement
-        hasProEntitlement = isActive
-        UserDefaults.standard.set(isActive, forKey: "neuroline.isPro")
+        return hasNamedEntitlement || hasAnyActiveEntitlement
     }
+
+    #if DEBUG
+    private func logOfferingsDiagnostics(_ offerings: Offerings) {
+        let bundleId = Bundle.main.bundleIdentifier ?? "(missing)"
+        let environment = Bundle.main.object(forInfoDictionaryKey: "APP_ENVIRONMENT") as? String ?? "(missing)"
+        let currentID = offerings.current?.identifier ?? "(nil)"
+        let allOfferingIDs = offerings.all.keys.sorted().joined(separator: ", ")
+
+        print("[RevenueCat] Diagnostics start")
+        print("[RevenueCat] bundle_id=\(bundleId) app_environment=\(environment)")
+        print("[RevenueCat] offering_current=\(currentID) all_offerings=[\(allOfferingIDs)]")
+
+        for (offeringID, offering) in offerings.all.sorted(by: { $0.key < $1.key }) {
+            let packageDetails = offering.availablePackages.map { package in
+                let productID = package.storeProduct.productIdentifier
+                return "\(package.identifier):\(productID)"
+            }.joined(separator: ", ")
+            print("[RevenueCat] offering=\(offeringID) packages=[\(packageDetails)]")
+        }
+        print("[RevenueCat] Diagnostics end")
+    }
+
+    private func logOfferingsFetchFailure(_ error: Error) {
+        let bundleId = Bundle.main.bundleIdentifier ?? "(missing)"
+        let environment = Bundle.main.object(forInfoDictionaryKey: "APP_ENVIRONMENT") as? String ?? "(missing)"
+        print("[RevenueCat] offerings fetch failed bundle_id=\(bundleId) app_environment=\(environment)")
+        print("[RevenueCat] offerings error=\(error.localizedDescription)")
+    }
+    #endif
     #else
     private func purchase(packageIdentifier: String) async throws {
         throw NSError(domain: "RevenueCatMissing", code: 1, userInfo: [

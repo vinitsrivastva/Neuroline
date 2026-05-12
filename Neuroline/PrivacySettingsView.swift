@@ -13,6 +13,7 @@ struct PrivacySettingsView: View {
     @State private var contentVisible = false
     @State private var storageExpanded = false
     @State private var headerScrollOffset: CGFloat = 0
+    @State private var activeLegalDocument: LegalDocumentType?
 
     init(showsDoneButton: Bool = true) {
         self.showsDoneButton = showsDoneButton
@@ -111,6 +112,11 @@ struct PrivacySettingsView: View {
                 mode: .inAppUpgrade,
                 upgradeSource: .general
             )
+        }
+        .sheet(item: $activeLegalDocument) { documentType in
+            LegalWebViewSheet(documentType: documentType) {
+                activeLegalDocument = nil
+            }
         }
         .task {
             await viewModel.load()
@@ -551,15 +557,26 @@ struct PrivacySettingsView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.bottom, 4)
 
-                legalRow(icon: "hand.raised.fill",   title: "Privacy Policy")
+                actionRow(icon: "hand.raised.fill", title: "Privacy Policy") {
+                    activeLegalDocument = .privacyPolicy
+                }
                 thinDivider
-                legalRow(icon: "doc.text",           title: "Terms of Use")
+                actionRow(icon: "doc.text", title: "Terms of Service") {
+                    activeLegalDocument = .termsOfService
+                }
+                thinDivider
+                actionRow(icon: "arrow.clockwise", title: viewModel.isRestoringPurchases ? "Restoring Purchases..." : "Restore Purchases") {
+                    Task { await viewModel.restorePurchases() }
+                }
+                .disabled(viewModel.isRestoringPurchases)
                 thinDivider
                 actionRow(icon: "creditcard", title: "Manage Subscription") {
                     openManageSubscription()
                 }
                 thinDivider
-                legalRow(icon: "list.bullet.rectangle", title: "Legal & Attribution")
+                actionRow(icon: "list.bullet.rectangle", title: "Legal & Attribution") {
+                    activeLegalDocument = .legalAttribution
+                }
             }
         }
     }
@@ -750,27 +767,6 @@ struct PrivacySettingsView: View {
             reduceMotion ? .none : .easeInOut(duration: 0.2),
             value: isOn.wrappedValue
         )
-    }
-
-    private func legalRow(icon: String, title: String) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: icon)
-                .font(.neurolineRounded(12, weight: .medium))
-                .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
-                .frame(width: 20)
-            Text(title)
-                .font(NeurolineMemoryOS.Typography.body())
-                .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
-            Spacer()
-            Image(systemName: "chevron.right")
-                .font(.neurolineRounded(10, weight: .semibold))
-                .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
-        }
-        .padding(.vertical, 6)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(title)
-        .accessibilityAddTraits(.isButton)
     }
 
     private func actionRow(icon: String, title: String, action: @escaping () -> Void) -> some View {

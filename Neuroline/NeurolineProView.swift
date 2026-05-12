@@ -90,6 +90,7 @@ struct NeurolineProView: View {
     @State private var appeared = false
     @State private var proGlowOpacity: Double = 0.45
     @State private var onboardingSelection: OnboardingPlanSelection = .pro
+    @State private var activeLegalDocument: LegalDocumentType?
     @Namespace private var billingNS
 
     private enum OnboardingPlanSelection { case free, pro }
@@ -143,6 +144,11 @@ struct NeurolineProView: View {
         .sheet(isPresented: $vm.showRevenueCatPaywall) {
             RevenueCatPaywallContainer {
                 Task { await vm.refreshCustomerInfo() }
+            }
+        }
+        .sheet(item: $activeLegalDocument) { documentType in
+            LegalWebViewSheet(documentType: documentType) {
+                activeLegalDocument = nil
             }
         }
     }
@@ -710,7 +716,14 @@ struct NeurolineProView: View {
 
     private var bottomCTASection: some View {
         VStack(spacing: NeurolineMemoryOS.Spacing.md) {
-            if let error = vm.errorMessage {
+            if let info = vm.infoMessage {
+                Text(info)
+                    .font(NeurolineMemoryOS.Typography.caption())
+                    .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet)
+                    .multilineTextAlignment(.center)
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+                    .animation(.easeOut(duration: 0.22), value: vm.infoMessage)
+            } else if let error = vm.errorMessage {
                 Text(error)
                     .font(NeurolineMemoryOS.Typography.caption())
                     .foregroundStyle(Color(red: 0.9, green: 0.3, blue: 0.3))
@@ -763,6 +776,16 @@ struct NeurolineProView: View {
 
             // Secondary row
             secondaryRow
+
+            HStack(spacing: 16) {
+                Button("Privacy Policy") { activeLegalDocument = .privacyPolicy }
+                Text("·")
+                    .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary.opacity(0.5))
+                Button("Terms of Service") { activeLegalDocument = .termsOfService }
+            }
+            .font(NeurolineMemoryOS.Typography.caption())
+            .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
+            .buttonStyle(.plain)
 
             Text("Subscriptions renew automatically unless cancelled. Manage or cancel anytime in App Store settings.")
                 .font(.neurolineRounded(9.5, weight: .regular))
