@@ -45,8 +45,8 @@ final class SubscriptionViewModel: ObservableObject {
     var monthlyPrice: String = "$5.99"
     var yearlyPrice:  String = "$49.99"
     var lifetimePrice: String = "$149.99"
-    var yearlySavingsLabel: String? = "Best value"
-    var yearlyPerMonthNote: String? = "≈ $4.17 / month"
+    @Published var yearlySavingsLabel: String? = nil
+    @Published var yearlyPerMonthNote: String? = nil
     private var weeklyPackageIdentifier = "weekly"
     private var monthlyPackageIdentifier = "monthly"
     private var yearlyPackageIdentifier = "yearly"
@@ -147,7 +147,10 @@ final class SubscriptionViewModel: ObservableObject {
             updateProState(from: info)
         } catch {
             CrashReportingService.shared.recordNonFatal(error, context: ["feature": "subscription", "stage": "customer_info"])
+            // Temporarily suppress paywall noise while StoreKit/RevenueCat offerings are unstable.
+            #if DEBUG
             errorMessage = "Couldn’t load subscription status. Please try again."
+            #endif
         }
         #else
         errorMessage = "RevenueCat SDK is not installed yet."
@@ -169,8 +172,8 @@ final class SubscriptionViewModel: ObservableObject {
             logOfferingsDiagnostics(offerings)
             #endif
             guard let current = offerings.current else {
-                errorMessage = "No active offering found. Check RevenueCat dashboard."
                 #if DEBUG
+                errorMessage = "No active offering found. Check RevenueCat dashboard."
                 print("[RevenueCat] offerings.current is nil")
                 #endif
                 return
@@ -180,11 +183,14 @@ final class SubscriptionViewModel: ObservableObject {
                 weeklyPrice = weekly.storeProduct.localizedPriceString
                 weeklyPackageIdentifier = weekly.identifier
             }
-            if let monthly = resolvePackage(in: current.availablePackages, key: "monthly") {
+            let monthlyPackage = resolvePackage(in: current.availablePackages, key: "monthly")
+            let yearlyPackage = resolvePackage(in: current.availablePackages, key: "yearly")
+
+            if let monthly = monthlyPackage {
                 monthlyPrice = monthly.storeProduct.localizedPriceString
                 monthlyPackageIdentifier = monthly.identifier
             }
-            if let yearly = resolvePackage(in: current.availablePackages, key: "yearly") {
+            if let yearly = yearlyPackage {
                 yearlyPrice = yearly.storeProduct.localizedPriceString
                 yearlyPackageIdentifier = yearly.identifier
             }
@@ -192,12 +198,17 @@ final class SubscriptionViewModel: ObservableObject {
                 lifetimePrice = lifetime.storeProduct.localizedPriceString
                 lifetimePackageIdentifier = lifetime.identifier
             }
+
+            updateYearlyDerivedPricing(monthlyPackage: monthlyPackage, yearlyPackage: yearlyPackage)
         } catch {
             #if DEBUG
             logOfferingsFetchFailure(error)
             #endif
             CrashReportingService.shared.recordNonFatal(error, context: ["feature": "subscription", "stage": "offerings"])
+            // Temporarily suppress paywall noise while App Store / RevenueCat product mapping is fixed.
+            #if DEBUG
             errorMessage = "Couldn’t load subscription options. Please try again."
+            #endif
         }
         #endif
     }
@@ -207,6 +218,36 @@ final class SubscriptionViewModel: ObservableObject {
         packages.first {
             $0.identifier.lowercased().contains(key) ||
             $0.storeProduct.productIdentifier.lowercased().contains(key)
+        }
+    }
+
+    private func updateYearlyDerivedPricing(monthlyPackage: Package?, yearlyPackage: Package?) {
+        guard let yearlyPackage else {
+            yearlyPerMonthNote = nil
+            yearlySavingsLabel = nil
+            return
+        }
+
+        let yearlyProduct = yearlyPackage.storeProduct
+        let currencyCode = yearlyProduct.currencyCode ?? monthlyPackage?.storeProduct.currencyCode ?? "USD"
+
+        if let perMonth = SubscriptionPriceFormatting.yearlyEquivalentPerMonth(
+            yearlyAmount: yearlyProduct.price,
+            currencyCode: currencyCode
+        ) {
+            yearlyPerMonthNote = "≈ \(perMonth) / month"
+        } else {
+            yearlyPerMonthNote = nil
+        }
+
+        if let monthlyProduct = monthlyPackage?.storeProduct,
+           let percent = SubscriptionPriceFormatting.savingsPercent(
+               monthlyAmount: monthlyProduct.price,
+               yearlyAmount: yearlyProduct.price
+           ) {
+            yearlySavingsLabel = String(format: String(localized: "Save %d%%"), percent)
+        } else {
+            yearlySavingsLabel = String(localized: "Best value")
         }
     }
 
