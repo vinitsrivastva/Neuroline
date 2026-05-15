@@ -15,6 +15,10 @@ final class PrivacySettingsViewModel: ObservableObject {
     @Published var toastMessage: String?
     @Published var isRestoringPurchases = false
     @Published var notificationSettings: NeurolineNotificationSettings = .default
+    @Published var notificationAuthorizationStatus: NotificationAuthorizationStatus = .notDetermined
+    @Published var dailyThoughtReminderEnabled = false
+    @Published var dailyThoughtReminderTime = Date()
+    @Published var isUpdatingReminder = false
 
     private let modelStatusService: ModelStatusService
     private let storageUsageService: StorageUsageService
@@ -43,6 +47,129 @@ final class PrivacySettingsViewModel: ObservableObject {
         modelStatuses = await modelStatusService.loadStatus()
         storage = storageUsageService.loadUsage()
         notificationSettings = notificationManager.loadSettings()
+        await refreshReminderState()
+    }
+
+    func refreshReminderState() async {
+        notificationAuthorizationStatus = await notificationManager.checkAuthorizationStatus()
+        dailyThoughtReminderEnabled = notificationManager.isDailyThoughtReminderEnabled
+        dailyThoughtReminderTime = reminderDate(
+            hour: notificationManager.dailyThoughtReminderHour,
+            minute: notificationManager.dailyThoughtReminderMinute
+        )
+    }
+
+    func requestNotificationPermissionFromSettings() async {
+        let granted = await notificationManager.requestAuthorization()
+        await refreshReminderState()
+        if !granted {
+            errorState = AppErrorState(
+                message: "Notifications are off. Enable permission in iPhone Settings to receive reminders.",
+                actionTitle: nil
+            )
+        } else {
+            errorState = nil
+        }
+    }
+
+    func setDailyThoughtReminderEnabled(_ enabled: Bool) async {
+        guard !isUpdatingReminder else { return }
+        isUpdatingReminder = true
+        defer { isUpdatingReminder = false }
+
+        if enabled {
+            let status = await notificationManager.checkAuthorizationStatus()
+            switch status {
+            case .notDetermined:
+                let granted = await notificationManager.requestAuthorization()
+                await refreshReminderState()
+                guard granted else {
+                    dailyThoughtReminderEnabled = false
+                    errorState = AppErrorState(
+                        message: "Notifications are off. Enable permission in iPhone Settings to receive reminders.",
+                        actionTitle: nil
+                    )
+                    return
+                }
+            case .denied:
+                dailyThoughtReminderEnabled = false
+                errorState = AppErrorState(
+                    message: "Notifications Disabled. Enable notifications from iOS Settings to receive reminders.",
+                    actionTitle: nil
+                )
+                return
+            case .authorized:
+                break
+            }
+
+            let components = Calendar.current.dateComponents([.hour, .minute], from: dailyThoughtReminderTime)
+            let hour = components.hour ?? notificationManager.dailyThoughtReminderHour
+            let minute = components.minute ?? notificationManager.dailyThoughtReminderMinute
+            await notificationManager.scheduleDailyReminder(hour: hour, minute: minute)
+            dailyThoughtReminderEnabled = true
+            errorState = nil
+        } else {
+            notificationManager.cancelDailyReminder()
+            dailyThoughtReminderEnabled = false
+            errorState = nil
+        }
+    }
+
+    func updateDailyThoughtReminderTime(_ date: Date) async {
+        dailyThoughtReminderTime = date
+        let components = Calendar.current.dateComponents([.hour, .minute], from: date)
+        let hour = components.hour ?? 20
+        let minute = components.minute ?? 30
+        notificationManager.setDailyThoughtReminderTime(hour: hour, minute: minute)
+
+        guard dailyThoughtReminderEnabled else { return }
+        guard await notificationManager.checkAuthorizationStatus() == .authorized else { return }
+        await notificationManager.scheduleDailyReminder(hour: hour, minute: minute)
+    }
+
+    #if DEBUG
+    func sendTestNotification() async {
+        let status = await notificationManager.checkAuthorizationStatus()
+        if status == .notDetermined {
+            let granted = await notificationManager.requestAuthorization()
+            await refreshReminderState()
+            guard granted else {
+                errorState = AppErrorState(
+                    message: "Allow notifications to preview a test reminder.",
+                    actionTitle: nil
+                )
+                return
+            }
+        } else if status == .denied {
+            errorState = AppErrorState(
+                message: "Notifications Disabled. Enable notifications from iOS Settings to receive reminders.",
+                actionTitle: nil
+            )
+            return
+        }
+
+        let scheduled = await notificationManager.scheduleTestNotification()
+        if scheduled {
+            toastMessage = "Test reminder will arrive in a few seconds."
+            errorState = nil
+        } else {
+            errorState = AppErrorState(
+                message: "Couldn’t schedule a test reminder. Please try again.",
+                actionTitle: nil
+            )
+        }
+    }
+    #endif
+
+    func openNotificationSettings() {
+        notificationManager.openAppSettings()
+    }
+
+    private func reminderDate(hour: Int, minute: Int) -> Date {
+        var components = DateComponents()
+        components.hour = hour
+        components.minute = minute
+        return Calendar.current.date(from: components) ?? Date()
     }
 
     func refreshStorage() {

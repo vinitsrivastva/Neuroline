@@ -871,3 +871,94 @@ struct PrivacyVisual: View {
         }
     }
 }
+
+// ─────────────────────────────────────────────────────────────────
+// MARK: Notification Reminder Visual (onboarding finale)
+// ─────────────────────────────────────────────────────────────────
+
+struct NotificationReminderVisual: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    @State private var bellScale: CGFloat = 1.0
+    @State private var glowOpacity: Double = 0.55
+    @State private var ringRotation: Double = 0
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .fill(
+                    RadialGradient(
+                        colors: [
+                            NeurolineMemoryOS.Colors.neuralViolet.opacity(glowOpacity * 0.2),
+                            NeurolineMemoryOS.Colors.memoryBlue.opacity(glowOpacity * 0.1),
+                            .clear
+                        ],
+                        center: .center,
+                        startRadius: 0,
+                        endRadius: 140
+                    )
+                )
+                .frame(width: 280, height: 280)
+                .blur(radius: 24)
+                .scaleEffect(bellScale)
+
+            Circle()
+                .strokeBorder(
+                    AngularGradient(
+                        colors: [
+                            NeurolineMemoryOS.Colors.neuralViolet.opacity(0.35),
+                            NeurolineMemoryOS.Colors.memoryBlue.opacity(0.2),
+                            NeurolineMemoryOS.Colors.neuralViolet.opacity(0.1),
+                            NeurolineMemoryOS.Colors.neuralViolet.opacity(0.35)
+                        ],
+                        center: .center
+                    ),
+                    lineWidth: 1.5
+                )
+                .frame(width: 200, height: 200)
+                .rotationEffect(.degrees(ringRotation))
+
+            ZStack {
+                Circle()
+                    .fill(
+                        LinearGradient(
+                            colors: [
+                                NeurolineMemoryOS.Colors.neuralViolet,
+                                NeurolineMemoryOS.Colors.memoryBlue.opacity(0.85)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                    .frame(width: 120, height: 120)
+                    .shadow(color: NeurolineMemoryOS.Colors.neuralViolet.opacity(0.4), radius: 20, x: 0, y: 8)
+
+                Image(systemName: "bell.badge.fill")
+                    .font(.system(size: 44, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.95))
+                    .symbolRenderingMode(.hierarchical)
+            }
+            .scaleEffect(bellScale)
+        }
+        .frame(height: 260)
+        .onAppear { startAnimations() }
+        .onDisappear { stopAnimations() }
+    }
+
+    private func startAnimations() {
+        guard !reduceMotion else { return }
+        withAnimation(.easeInOut(duration: 2.4).repeatForever(autoreverses: true)) {
+            bellScale = 1.05
+            glowOpacity = 0.85
+        }
+        withAnimation(.linear(duration: 18).repeatForever(autoreverses: false)) {
+            ringRotation = 360
+        }
+    }
+
+    private func stopAnimations() {
+        bellScale = 1.0
+        glowOpacity = 0.55
+        ringRotation = 0
+    }
+}

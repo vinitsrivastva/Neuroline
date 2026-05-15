@@ -1,5 +1,12 @@
 import Foundation
+import UIKit
 import UserNotifications
+
+enum NotificationAuthorizationStatus: Equatable {
+    case notDetermined
+    case authorized
+    case denied
+}
 
 enum NeurolineNotificationType: String, CaseIterable, Codable {
     case dailyReflection
@@ -102,6 +109,9 @@ struct NeurolineNotificationSettings: Codable, Equatable {
 final class NotificationManager {
     static let shared = NotificationManager()
 
+    static let dailyThoughtReminderIdentifier = "daily_thought_reminder"
+    private static let testNotificationIdentifierPrefix = "neuroline.test.notification"
+
     private let center: UNUserNotificationCenter
     private let defaults: UserDefaults
     private let settingsKey = "neuroline.notification.settings.v1"
@@ -109,6 +119,144 @@ final class NotificationManager {
     init(center: UNUserNotificationCenter = .current(), defaults: UserDefaults = .standard) {
         self.center = center
         self.defaults = defaults
+        registerReminderDefaults()
+    }
+
+    private func registerReminderDefaults() {
+        defaults.register(defaults: [
+            NotificationOnboardingStore.notificationsOnboardingSeen: false,
+            NotificationOnboardingStore.dailyThoughtReminderEnabled: false,
+            NotificationOnboardingStore.dailyThoughtReminderHour: 20,
+            NotificationOnboardingStore.dailyThoughtReminderMinute: 30
+        ])
+    }
+
+    // MARK: - Onboarding persistence
+
+    var hasSeenNotificationsOnboarding: Bool {
+        defaults.bool(forKey: NotificationOnboardingStore.notificationsOnboardingSeen)
+    }
+
+    func markNotificationsOnboardingSeen() {
+        defaults.set(true, forKey: NotificationOnboardingStore.notificationsOnboardingSeen)
+    }
+
+    var isDailyThoughtReminderEnabled: Bool {
+        defaults.bool(forKey: NotificationOnboardingStore.dailyThoughtReminderEnabled)
+    }
+
+    var dailyThoughtReminderHour: Int {
+        max(0, min(23, defaults.integer(forKey: NotificationOnboardingStore.dailyThoughtReminderHour)))
+    }
+
+    var dailyThoughtReminderMinute: Int {
+        max(0, min(59, defaults.integer(forKey: NotificationOnboardingStore.dailyThoughtReminderMinute)))
+    }
+
+    func setDailyThoughtReminderEnabled(_ enabled: Bool) {
+        defaults.set(enabled, forKey: NotificationOnboardingStore.dailyThoughtReminderEnabled)
+    }
+
+    func setDailyThoughtReminderTime(hour: Int, minute: Int) {
+        defaults.set(max(0, min(23, hour)), forKey: NotificationOnboardingStore.dailyThoughtReminderHour)
+        defaults.set(max(0, min(59, minute)), forKey: NotificationOnboardingStore.dailyThoughtReminderMinute)
+    }
+
+    // MARK: - Authorization
+
+    func checkAuthorizationStatus() async -> NotificationAuthorizationStatus {
+        let settings = await center.notificationSettings()
+        switch settings.authorizationStatus {
+        case .notDetermined:
+            return .notDetermined
+        case .denied:
+            return .denied
+        case .authorized, .provisional, .ephemeral:
+            return .authorized
+        @unknown default:
+            return .denied
+        }
+    }
+
+    func requestAuthorization() async -> Bool {
+        await requestPermissionIfNeeded()
+    }
+
+    func openAppSettings() {
+        guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+        UIApplication.shared.open(url, options: [:], completionHandler: nil)
+    }
+
+    // MARK: - Daily thought reminder
+
+    func scheduleDailyReminder(hour: Int, minute: Int) async {
+        let normalizedHour = max(0, min(23, hour))
+        let normalizedMinute = max(0, min(59, minute))
+        setDailyThoughtReminderTime(hour: normalizedHour, minute: normalizedMinute)
+        setDailyThoughtReminderEnabled(true)
+
+        cancelDailyReminder(persistEnabledFlag: false)
+
+        var dateComponents = DateComponents()
+        dateComponents.hour = normalizedHour
+        dateComponents.minute = normalizedMinute
+
+        let content = UNMutableNotificationContent()
+        content.title = "Capture what matters"
+        content.body = "Take a moment to save the thought you don't want to lose."
+        content.sound = .default
+        content.userInfo = [
+            "neuroline_notification_type": "dailyThoughtReminder"
+        ]
+
+        let request = UNNotificationRequest(
+            identifier: Self.dailyThoughtReminderIdentifier,
+            content: content,
+            trigger: UNCalendarNotificationTrigger(dateMatching: dateComponents, repeats: true)
+        )
+        try? await center.add(request)
+    }
+
+    func cancelDailyReminder(persistEnabledFlag: Bool = true) {
+        center.removePendingNotificationRequests(withIdentifiers: [Self.dailyThoughtReminderIdentifier])
+        center.removeDeliveredNotifications(withIdentifiers: [Self.dailyThoughtReminderIdentifier])
+        if persistEnabledFlag {
+            setDailyThoughtReminderEnabled(false)
+        }
+    }
+
+    #if DEBUG
+    @discardableResult
+    func scheduleTestNotification() async -> Bool {
+        guard await checkAuthorizationStatus() == .authorized else { return false }
+
+        let content = UNMutableNotificationContent()
+        content.title = "Neuroline reminder"
+        content.body = "This is how your private reminder will feel."
+        content.sound = .default
+
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 3, repeats: false)
+        let request = UNNotificationRequest(
+            identifier: "\(Self.testNotificationIdentifierPrefix).\(UUID().uuidString)",
+            content: content,
+            trigger: trigger
+        )
+        try? await center.add(request)
+        return true
+    }
+    #endif
+
+    func rescheduleDailyThoughtReminderFromPersistence() async {
+        guard isDailyThoughtReminderEnabled else {
+            cancelDailyReminder()
+            return
+        }
+        guard await checkAuthorizationStatus() == .authorized else {
+            setDailyThoughtReminderEnabled(false)
+            cancelDailyReminder(persistEnabledFlag: false)
+            return
+        }
+        await scheduleDailyReminder(hour: dailyThoughtReminderHour, minute: dailyThoughtReminderMinute)
     }
 
     func loadSettings() -> NeurolineNotificationSettings {
@@ -174,6 +322,14 @@ final class NotificationManager {
     }
 
     func cancelAllNeurolineNotifications() {
+        var ids = NeurolineNotificationType.allCases.map(\.identifier)
+        ids.append(Self.dailyThoughtReminderIdentifier)
+        center.removePendingNotificationRequests(withIdentifiers: ids)
+        center.removeDeliveredNotifications(withIdentifiers: ids)
+    }
+
+    /// Cancels legacy typed reminders only (preserves daily thought reminder when enabled).
+    private func cancelLegacyNeurolineNotifications() {
         let ids = NeurolineNotificationType.allCases.map(\.identifier)
         center.removePendingNotificationRequests(withIdentifiers: ids)
         center.removeDeliveredNotifications(withIdentifiers: ids)
@@ -181,7 +337,10 @@ final class NotificationManager {
 
     func rescheduleAllFromSettings() async {
         let settings = loadSettings()
-        cancelAllNeurolineNotifications()
+        cancelLegacyNeurolineNotifications()
+        if isDailyThoughtReminderEnabled {
+            await rescheduleDailyThoughtReminderFromPersistence()
+        }
         guard settings.hasAnyEnabled else { return }
 
         if settings.dailyReflectionEnabled {

@@ -12,7 +12,8 @@ struct AppLaunchRootView: View {
     @StateObject private var appUpdateViewModel = AppUpdateViewModel()
     @Environment(\.scenePhase) private var scenePhase
 
-    // Persisted: plan selection is shown exactly once — after the user's first onboarding.
+    // Persisted: first-launch gates — returning users skip splash and onboarding.
+    @AppStorage(OnboardingStateStore.key) private var hasCompletedOnboarding = false
     @AppStorage("neuroline.hasCompletedPlanChoice") private var hasCompletedPlanChoice = false
 
     private var hasActiveUpdateModal: Bool {
@@ -22,13 +23,25 @@ struct AppLaunchRootView: View {
     var body: some View {
         ZStack {
             Group {
-                // Main app — shown after full flow completes
-                if splashDone && onboardingDone && (planSelectionDone || hasCompletedPlanChoice) {
+                if hasCompletedOnboarding {
+                    // Returning user — splash and onboarding already finished on a prior launch.
+                    if planSelectionDone || hasCompletedPlanChoice {
+                        NeurolineMobileAppView()
+                            .transition(.opacity)
+                            .zIndex(0)
+                    } else {
+                        NeurolineProView(
+                            onContinueFree: { completePlanSelection() },
+                            onDismiss: { completePlanSelection() },
+                            mode: .onboardingChoice
+                        )
+                        .transition(.opacity)
+                        .zIndex(0)
+                    }
+                } else if splashDone && onboardingDone && (planSelectionDone || hasCompletedPlanChoice) {
                     NeurolineMobileAppView()
                         .transition(.opacity)
                         .zIndex(0)
-
-                // Plan selection — shown once, the first time onboarding finishes
                 } else if splashDone && onboardingDone {
                     NeurolineProView(
                         onContinueFree: { completePlanSelection() },
@@ -37,8 +50,6 @@ struct AppLaunchRootView: View {
                     )
                     .transition(.opacity)
                     .zIndex(1)
-
-                // Onboarding — shown on every launch
                 } else if splashDone {
                     OnboardingView {
                         withAnimation(.easeInOut(duration: 0.3)) {
@@ -47,8 +58,6 @@ struct AppLaunchRootView: View {
                     }
                     .transition(.opacity)
                     .zIndex(2)
-
-                // Splash
                 } else {
                     LaunchLandingView {
                         withAnimation(.easeInOut(duration: 0.35)) {
@@ -79,8 +88,18 @@ struct AppLaunchRootView: View {
         .animation(.easeInOut(duration: 0.3), value: onboardingDone)
         .animation(.easeInOut(duration: 0.3), value: planSelectionDone)
         .onAppear {
-            CrashReportingService.shared.setOnboardingCompleted(UserDefaults.standard.bool(forKey: OnboardingStateStore.key))
+            CrashReportingService.shared.setOnboardingCompleted(hasCompletedOnboarding)
+            if hasCompletedOnboarding {
+                splashDone = true
+                onboardingDone = true
+                if hasCompletedPlanChoice {
+                    planSelectionDone = true
+                }
+            }
             Task { await appUpdateViewModel.loadOnLaunchIfNeeded() }
+        }
+        .onChange(of: hasCompletedOnboarding) { _, completed in
+            CrashReportingService.shared.setOnboardingCompleted(completed)
         }
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active else { return }

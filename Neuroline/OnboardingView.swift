@@ -1,7 +1,7 @@
 import SwiftUI
 
 // MARK: - Onboarding View
-// 5-screen premium experience shown on every launch.
+// 5-screen premium experience shown on first launch only.
 // Calls onFinish when the user skips or completes the flow.
 
 struct OnboardingView: View {
@@ -11,6 +11,7 @@ struct OnboardingView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var currentPage = 0
     @State private var activeLegalDocument: LegalDocumentType?
+    @State private var showNotificationPermission = false
 
     private let totalPages = 5
 
@@ -27,6 +28,25 @@ struct OnboardingView: View {
     }
 
     var body: some View {
+        Group {
+            if showNotificationPermission {
+                NotificationPermissionOnboardingView {
+                    finishOnboarding(withSuccess: true)
+                }
+                .transition(.opacity)
+            } else {
+                onboardingPager
+            }
+        }
+        .preferredColorScheme(appearanceManager.currentMode.colorScheme)
+        .sheet(item: $activeLegalDocument) { documentType in
+            LegalWebViewSheet(documentType: documentType) {
+                activeLegalDocument = nil
+            }
+        }
+    }
+
+    private var onboardingPager: some View {
         ZStack {
             // Layer 1: fluidic canvas background
             FluidicMemoryBackground()
@@ -59,7 +79,7 @@ struct OnboardingView: View {
                 HStack {
                     Spacer()
                     Button {
-                        completeOnboarding(withSuccess: false)
+                        skipOnboarding()
                     } label: {
                         Text("Skip")
                             .font(NeurolineMemoryOS.Typography.caption())
@@ -107,12 +127,6 @@ struct OnboardingView: View {
                 .padding(.bottom, NeurolineMemoryOS.Spacing.xxl)
             }
         }
-        .preferredColorScheme(appearanceManager.currentMode.colorScheme)
-        .sheet(item: $activeLegalDocument) { documentType in
-            LegalWebViewSheet(documentType: documentType) {
-                activeLegalDocument = nil
-            }
-        }
     }
 
     // MARK: - Actions
@@ -126,7 +140,12 @@ struct OnboardingView: View {
                 currentPage += 1
             }
         } else {
-            completeOnboarding(withSuccess: true)
+            if !reduceMotion {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            }
+            withAnimation(reduceMotion ? .none : NeurolineMemoryOS.Motion.springGentle) {
+                showNotificationPermission = true
+            }
         }
     }
 
@@ -136,7 +155,12 @@ struct OnboardingView: View {
         }
     }
 
-    private func completeOnboarding(withSuccess: Bool) {
+    private func skipOnboarding() {
+        NotificationManager.shared.markNotificationsOnboardingSeen()
+        finishOnboarding(withSuccess: false)
+    }
+
+    private func finishOnboarding(withSuccess: Bool) {
         if withSuccess && !reduceMotion {
             UINotificationFeedbackGenerator().notificationOccurred(.success)
         }
@@ -342,6 +366,7 @@ struct OnboardingButton: View {
 extension OnboardingView {
     static func resetOnboarding() {
         UserDefaults.standard.set(false, forKey: OnboardingStateStore.key)
+        UserDefaults.standard.set(false, forKey: NotificationOnboardingStore.notificationsOnboardingSeen)
         print("🔄 Onboarding reset — will show on next launch")
     }
 }
