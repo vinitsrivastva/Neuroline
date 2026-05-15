@@ -73,6 +73,7 @@ struct VoiceCaptureMemoryOS: View {
                 }
                 .frame(minHeight: UIScreen.main.bounds.height - 90)
                 .animation(NeurolineMemoryOS.Motion.springGentle, value: viewModel.state)
+                .animation(NeurolineMemoryOS.Motion.springGentle, value: viewModel.isSavingThought)
             }
         }
         .preferredColorScheme(appearanceManager.currentMode.colorScheme)
@@ -80,8 +81,10 @@ struct VoiceCaptureMemoryOS: View {
             guard rc.config.featureVoiceCaptureEnabled else { return }
             viewModel.onAppear()
         }
-        .sheet(isPresented: $viewModel.isTypedCapturePresented) {
-            TypedThoughtCaptureView()
+        .sheet(isPresented: $viewModel.isTypedCapturePresented, onDismiss: {
+            viewModel.clearTypedCaptureSeed()
+        }) {
+            TypedThoughtCaptureView(initialText: viewModel.typedCaptureSeedText ?? "")
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }
@@ -134,7 +137,7 @@ struct VoiceCaptureMemoryOS: View {
         case .requestingPermission: return "Checking"
         case .preparingModel:       return "Preparing"
         case .recording:            return "Listening"
-        case .transcribing:         return "Processing"
+        case .transcribing:         return viewModel.isSavingThought ? "Saving" : "Processing"
         case .transcribed:          return "Captured"
         case .failed:               return "Error"
         }
@@ -289,7 +292,11 @@ struct VoiceCaptureMemoryOS: View {
             }
 
         case .transcribing:
-            statusRow(icon: "waveform", text: "Turning voice into a memory…", spinner: true)
+            if viewModel.isSavingThought {
+                statusRow(icon: "checkmark.circle", text: "Saving to your memory…", spinner: true)
+            } else {
+                statusRow(icon: "waveform", text: "Turning voice into a memory…", spinner: true)
+            }
 
         case .transcribed:
             VStack(alignment: .leading, spacing: NeurolineMemoryOS.Spacing.md) {
@@ -299,23 +306,16 @@ struct VoiceCaptureMemoryOS: View {
                     .lineSpacing(4)
                     .fixedSize(horizontal: false, vertical: true)
 
-                if let primary = viewModel.saveStatusMessage {
+                if viewModel.isSavingThought {
                     HStack(spacing: 6) {
-                        if primary.hasPrefix("Saving") {
-                            ProgressView()
-                                .tint(NeurolineMemoryOS.Colors.neuralViolet)
-                                .scaleEffect(0.8)
-                        } else {
-                            Image(systemName: "checkmark.circle.fill")
-                                .font(.neurolineRounded(12, weight: .semibold))
-                                .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet)
-                        }
-                        Text(primary)
+                        ProgressView()
+                            .tint(NeurolineMemoryOS.Colors.neuralViolet)
+                            .scaleEffect(0.8)
+                        Text("Saving thought…")
                             .font(NeurolineMemoryOS.Typography.caption())
                             .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
                     }
-                }
-                if let secondary = viewModel.memoryConnectionStatusMessage {
+                } else if let secondary = viewModel.memoryConnectionStatusMessage {
                     Text(secondary)
                         .font(NeurolineMemoryOS.Typography.caption())
                         .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
@@ -414,7 +414,7 @@ struct VoiceCaptureMemoryOS: View {
                 .shadow(color: NeurolineMemoryOS.Colors.neuralViolet.opacity(0.38), radius: 14, x: 0, y: 6)
             }
             .buttonStyle(MemoryButtonStyle())
-            .disabled(viewModel.isSavingThought)
+            .disabled(!viewModel.canSaveTranscribedThought)
 
             Button {
                 withAnimation(NeurolineMemoryOS.Motion.spring) { viewModel.recordAgain() }
@@ -467,7 +467,7 @@ struct VoiceCaptureMemoryOS: View {
                     viewModel.typeInstead()
                 }
                 inputPill(icon: "doc.on.clipboard", label: "Paste") {
-                    viewModel.typeInstead()
+                    viewModel.pasteInstead()
                 }
                 if importTrayAllowed {
                     inputPill(icon: "tray.and.arrow.down", label: "Import") {

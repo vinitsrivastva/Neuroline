@@ -28,8 +28,12 @@ final class VoiceCaptureViewModel: ObservableObject {
     @Published var isTranscribing = false
     @Published var isPreparingModel = false
     @Published var isTypedCapturePresented = false
+    /// Prefills the Write/Paste sheet (clipboard for Paste).
+    @Published var typedCaptureSeedText: String?
     @Published var lastAudioURL: URL?
     @Published var showUpgradePaywall = false
+    /// Prevents saving the same transcription more than once until the user records again.
+    @Published private(set) var hasSavedCurrentTranscript = false
 
     private let recorderService: VoiceRecorderService
     private let whisperService: WhisperCppTranscriptionService
@@ -161,6 +165,7 @@ final class VoiceCaptureViewModel: ObservableObject {
                 return
             }
             transcriptText = cleanedTranscript
+            hasSavedCurrentTranscript = false
             state = .transcribed
             recorderService.deleteRecording(at: audioURL)
             lastAudioURL = nil
@@ -190,6 +195,7 @@ final class VoiceCaptureViewModel: ObservableObject {
         saveStatusMessage = nil
         memoryConnectionStatusMessage = nil
         lastCaptureSavedThoughtId = nil
+        hasSavedCurrentTranscript = false
         clearError()
         state = .idle
     }
@@ -202,15 +208,36 @@ final class VoiceCaptureViewModel: ObservableObject {
     }
 
     func typeInstead() {
+        typedCaptureSeedText = nil
         isTypedCapturePresented = true
     }
 
+    func pasteInstead() {
+        let pasted = UIPasteboard.general.string?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !pasted.isEmpty else {
+            MemoryToastCenter.shared.showError("Nothing to paste. Copy text first, then try again.")
+            return
+        }
+        typedCaptureSeedText = pasted
+        isTypedCapturePresented = true
+    }
+
+    func clearTypedCaptureSeed() {
+        typedCaptureSeedText = nil
+    }
+
+    var canSaveTranscribedThought: Bool {
+        state == .transcribed && !isSavingThought && !hasSavedCurrentTranscript
+    }
+
     func saveThought() {
-        guard !isSavingThought else { return }
+        guard canSaveTranscribedThought else { return }
         let content = transcriptText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !isBlankTranscriptMarker(content) else {
             let message = "I couldn't save this thought locally. Please try again."
             errorMessage = message
+            MemoryToastCenter.shared.showError(message)
             state = .failed(message)
             return
         }
@@ -219,28 +246,32 @@ final class VoiceCaptureViewModel: ObservableObject {
         print("save tapped main_thread=\(Thread.isMainThread)")
         #endif
 
-        memoryConnectionStatusMessage = nil
+        let transcriptBackup = transcriptText
+        isSavingThought = true
+        hasSavedCurrentTranscript = true
         saveStatusMessage = nil
+        memoryConnectionStatusMessage = nil
+        transcriptText = ""
+        state = .transcribing
+
         Task {
             #if DEBUG
             print("DB save started main_thread=\(Thread.isMainThread)")
             #endif
+
+            defer { isSavingThought = false }
 
             do {
                 let canSave = try await canSaveMoreThoughtsUnderFreePlan()
                 guard canSave else {
                     let message = "You’ve reached your Free Starter memory space. Upgrade to capture more thoughts privately."
                     CrashReportingService.shared.log("capture_save_blocked_thought_quota")
-                    memoryConnectionStatusMessage = nil
-                    lastCaptureSavedThoughtId = nil
+                    restoreTranscriptForRetry(transcriptBackup)
                     errorMessage = message
+                    MemoryToastCenter.shared.showError(message)
                     showUpgradePaywall = true
                     return
                 }
-
-                isSavingThought = true
-                saveStatusMessage = "Saving thought…"
-                defer { isSavingThought = false }
 
                 let savedThought = try await thoughtRepository.createThought(
                     content: content,
@@ -258,14 +289,12 @@ final class VoiceCaptureViewModel: ObservableObject {
 
                 thoughtEnrichmentEngine.scheduleBackgroundMemoryProcessing(thoughtId: savedThought.id)
 
-                // Option A: transcript-only persistence. Audio is not retained after save.
                 if let lastAudioURL {
                     recorderService.deleteRecording(at: lastAudioURL)
                 }
                 lastAudioURL = nil
-                saveStatusMessage = "Saved to memory."
-                memoryConnectionStatusMessage = "Connecting related memories…"
                 lastCaptureSavedThoughtId = savedThought.id
+                MemoryToastCenter.shared.showSuccess()
 
                 NotificationCenter.default.post(
                     name: .thoughtsDidChange,
@@ -273,20 +302,36 @@ final class VoiceCaptureViewModel: ObservableObject {
                     userInfo: [ThoughtListReloadNotificationKey.lightweight: true]
                 )
 
+                resetToReadyForNextCapture()
+
                 #if DEBUG
                 print("post-save UI updated; background pipeline queued main_thread=\(Thread.isMainThread)")
                 #endif
-
-                try? await Task.sleep(nanoseconds: 350_000_000)
-                saveStatusMessage = nil
             } catch {
-                memoryConnectionStatusMessage = nil
-                lastCaptureSavedThoughtId = nil
+                restoreTranscriptForRetry(transcriptBackup)
                 let message = "I couldn’t save this locally. Please try again."
                 errorMessage = message
+                MemoryToastCenter.shared.showError(message)
                 state = .failed(message)
             }
         }
+    }
+
+    /// Clears the capture UI so the user can record again immediately after a successful save.
+    private func resetToReadyForNextCapture() {
+        transcriptText = ""
+        recordingDuration = 0
+        saveStatusMessage = nil
+        memoryConnectionStatusMessage = nil
+        errorMessage = nil
+        hasSavedCurrentTranscript = false
+        state = .idle
+    }
+
+    private func restoreTranscriptForRetry(_ transcript: String) {
+        transcriptText = transcript
+        hasSavedCurrentTranscript = false
+        state = .transcribed
     }
 
     private func presentPaywallIfThoughtQuotaReached() async {

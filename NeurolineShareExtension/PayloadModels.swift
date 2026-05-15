@@ -3,7 +3,8 @@ import Foundation
 // Dup of main-app ``SharedImportPayload`` JSON (keep aligned when changing schema).
 
 enum SharedImportConstants {
-    static let appGroupIdentifier = "group.app.neuroline.shared"
+    /// Must match `com.apple.security.application-groups` in Neuroline.entitlements and NeurolineShareExtension.entitlements.
+    static let appGroupIdentifier = "group.app.neuroline.mobile"
     static let pendingFolder = "shared_imports/pending"
     static let filesFolder = "shared_imports/files"
     static let maxBytesPerFile: Int64 = 50 * 1024 * 1024

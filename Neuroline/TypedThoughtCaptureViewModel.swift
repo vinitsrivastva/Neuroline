@@ -44,7 +44,9 @@ final class TypedThoughtCaptureViewModel: ObservableObject {
             let currentCount = try await thoughtRepository.countThoughts()
             guard PlanLimitsProvider.canAddThought(currentCount: currentCount, isPro: isPro, config: rc) else {
                 CrashReportingService.shared.log("typed_capture_blocked_thought_quota")
-                errorMessage = "You’ve reached your Free Starter memory space. Upgrade to capture more privately."
+                let message = "You’ve reached your Free Starter memory space. Upgrade to capture more privately."
+                errorMessage = message
+                MemoryToastCenter.shared.showError(message)
                 showUpgradePaywall = true
                 return false
             }
@@ -72,9 +74,12 @@ final class TypedThoughtCaptureViewModel: ObservableObject {
                 userInfo: [ThoughtListReloadNotificationKey.lightweight: true]
             )
             text = ""
+            MemoryToastCenter.shared.showSuccess()
             return true
         } catch {
-            errorMessage = "I couldn't save this thought locally. Please try again."
+            let message = "I couldn't save this thought locally. Please try again."
+            errorMessage = message
+            MemoryToastCenter.shared.showError(message)
             return false
         }
     }

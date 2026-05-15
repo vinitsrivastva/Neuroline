@@ -82,18 +82,18 @@ struct SoftCard<Content: View>: View {
     private var backgroundStyle: some View {
         switch tone {
         case .white:
-            NeurolineTheme.Colors.screenSurface
+            NeurolineTheme.Colors.adaptiveSurface
         case .tint:
             NeurolineTheme.Gradients.tintCard
         case .inset:
-            NeurolineTheme.Colors.surfaceInset
+            NeurolineTheme.Colors.adaptiveSurfaceInset
         }
     }
 
     private var borderColor: Color {
         switch tone {
         case .white, .inset:
-            NeurolineTheme.Colors.borderSubtle
+            NeurolineTheme.Colors.adaptiveBorderSubtle
         case .tint:
             NeurolineTheme.Colors.primary.opacity(0.2)
         }

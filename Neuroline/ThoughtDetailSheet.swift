@@ -6,6 +6,7 @@ struct ThoughtDetailSheet: View {
     let onThoughtChanged: (() -> Void)?
     let onDismiss: (() -> Void)?
     @StateObject private var viewModel: ThoughtDetailViewModel
+    @StateObject private var appearanceManager = AppearanceManager.shared
     @Environment(\.dismiss) private var dismiss
 
     init(
@@ -31,7 +32,7 @@ struct ThoughtDetailSheet: View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 14) {
                 Capsule()
-                    .fill(NeurolineTheme.Colors.borderStrong.opacity(0.45))
+                    .fill(NeurolineTheme.Colors.adaptiveBorderStrong.opacity(0.45))
                     .frame(width: 36, height: 4)
                     .frame(maxWidth: .infinity)
                     .padding(.top, 8)
@@ -39,7 +40,7 @@ struct ThoughtDetailSheet: View {
                 HStack {
                     Text("Thought")
                         .font(.neurolineRounded(18, weight: .semibold))
-                        .foregroundStyle(NeurolineTheme.Colors.textPrimary)
+                        .foregroundStyle(NeurolineTheme.Colors.adaptiveTextPrimary)
                     Spacer()
                     Button("Close") {
                         onDismiss?()
@@ -56,14 +57,14 @@ struct ThoughtDetailSheet: View {
                         VStack(alignment: .leading, spacing: 10) {
                             Text(viewModel.thought.content)
                                 .font(.neurolineRounded(16, weight: .medium))
-                                .foregroundStyle(NeurolineTheme.Colors.textPrimary)
+                                .foregroundStyle(NeurolineTheme.Colors.adaptiveTextPrimary)
                                 .lineSpacing(3)
 
                             attachmentPreview(for: viewModel.thought)
 
                             Text(ThoughtDateFormatter.relativeString(for: viewModel.thought.createdAt))
                                 .font(.neurolineRounded(11, weight: .medium))
-                                .foregroundStyle(NeurolineTheme.Colors.textMuted)
+                                .foregroundStyle(NeurolineTheme.Colors.adaptiveTextMuted)
                         }
                     }
                 }
@@ -74,11 +75,11 @@ struct ThoughtDetailSheet: View {
                         VStack(alignment: .leading, spacing: 6) {
                             Text("Tags")
                                 .font(.neurolineRounded(11, weight: .semibold))
-                                .foregroundStyle(NeurolineTheme.Colors.textMuted)
+                                .foregroundStyle(NeurolineTheme.Colors.adaptiveTextMuted)
                             if viewModel.thought.tags.isEmpty {
                                 Text("No tags yet.")
                                     .font(.neurolineRounded(12, weight: .regular))
-                                    .foregroundStyle(NeurolineTheme.Colors.textSecondary)
+                                    .foregroundStyle(NeurolineTheme.Colors.adaptiveTextSecondary)
                             } else {
                                 tagWrap(viewModel.thought.tags)
                             }
@@ -91,7 +92,7 @@ struct ThoughtDetailSheet: View {
                     .font(.neurolineRounded(11, weight: .semibold))
                     .kerning(1.2)
                     .textCase(.uppercase)
-                    .foregroundStyle(NeurolineTheme.Colors.textMuted)
+                    .foregroundStyle(NeurolineTheme.Colors.adaptiveTextMuted)
 
                 if viewModel.isLoadingLinkedMemories {
                     SoftCard(tone: .inset) {
@@ -106,10 +107,10 @@ struct ThoughtDetailSheet: View {
                         VStack(alignment: .leading, spacing: 6) {
                             Text("No linked memories yet.")
                                 .font(.neurolineRounded(12, weight: .medium))
-                                .foregroundStyle(NeurolineTheme.Colors.textPrimary)
+                                .foregroundStyle(NeurolineTheme.Colors.adaptiveTextPrimary)
                             Text("As you capture more thoughts, related memories will appear here.")
                                 .font(.neurolineRounded(12, weight: .regular))
-                                .foregroundStyle(NeurolineTheme.Colors.textMuted)
+                                .foregroundStyle(NeurolineTheme.Colors.adaptiveTextMuted)
                         }
                     }
                 } else {
@@ -119,11 +120,11 @@ struct ThoughtDetailSheet: View {
                                 VStack(alignment: .leading, spacing: 6) {
                                     Text(linked.content)
                                         .font(.neurolineRounded(13, weight: .medium))
-                                        .foregroundStyle(NeurolineTheme.Colors.textPrimary)
+                                        .foregroundStyle(NeurolineTheme.Colors.adaptiveTextPrimary)
                                         .lineSpacing(2)
                                     Text(ThoughtDateFormatter.relativeString(for: linked.createdAt))
                                         .font(.neurolineRounded(11, weight: .regular))
-                                        .foregroundStyle(NeurolineTheme.Colors.textMuted)
+                                        .foregroundStyle(NeurolineTheme.Colors.adaptiveTextMuted)
                                     if !linked.tags.isEmpty {
                                         Text(linked.tags.prefix(2).map { "#\($0)" }.joined(separator: " "))
                                             .font(.neurolineRounded(11, weight: .medium))
@@ -144,10 +145,10 @@ struct ThoughtDetailSheet: View {
                                 }
                                 .buttonStyle(.plain)
                                 .font(.neurolineRounded(13, weight: .semibold))
-                                .foregroundStyle(NeurolineTheme.Colors.textMuted)
+                                .foregroundStyle(NeurolineTheme.Colors.adaptiveTextMuted)
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 10)
-                                .background(NeurolineTheme.Colors.surfaceInset)
+                                .background(NeurolineTheme.Colors.adaptiveSurfaceInset)
                                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
 
                                 Button(viewModel.isSavingEdit ? "Saving..." : "Save") {
@@ -161,7 +162,7 @@ struct ThoughtDetailSheet: View {
                                 .foregroundStyle(NeurolineTheme.Colors.primary)
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 10)
-                                .background(NeurolineTheme.Colors.surfaceInset)
+                                .background(NeurolineTheme.Colors.adaptiveSurfaceInset)
                                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                                 .disabled(viewModel.isSavingEdit)
                             }
@@ -175,7 +176,7 @@ struct ThoughtDetailSheet: View {
                                         .foregroundStyle(NeurolineTheme.Colors.primary)
                                         .frame(maxWidth: .infinity)
                                         .padding(.vertical, 10)
-                                        .background(NeurolineTheme.Colors.surfaceInset)
+                                        .background(NeurolineTheme.Colors.adaptiveSurfaceInset)
                                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                                 }
                                 .buttonStyle(.plain)
@@ -186,10 +187,10 @@ struct ThoughtDetailSheet: View {
                                 } label: {
                                     Text("Close")
                                         .font(.neurolineRounded(13, weight: .semibold))
-                                        .foregroundStyle(NeurolineTheme.Colors.textPrimary)
+                                        .foregroundStyle(NeurolineTheme.Colors.adaptiveTextPrimary)
                                         .frame(maxWidth: .infinity)
                                         .padding(.vertical, 10)
-                                        .background(NeurolineTheme.Colors.surfaceInset)
+                                        .background(NeurolineTheme.Colors.adaptiveSurfaceInset)
                                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                                 }
                                 .buttonStyle(.plain)
@@ -217,7 +218,8 @@ struct ThoughtDetailSheet: View {
             .padding(.top, 6)
             .padding(.bottom, 24)
         }
-        .background(NeurolineTheme.Colors.appBackground.ignoresSafeArea())
+        .background(NeurolineTheme.Colors.adaptiveBackground.ignoresSafeArea())
+        .preferredColorScheme(appearanceManager.currentMode.colorScheme)
         .task {
             #if DEBUG
             print("🧠 Opening thought detail id=\(viewModel.thought.id)")
@@ -246,12 +248,14 @@ struct ThoughtDetailSheet: View {
             VStack(alignment: .leading, spacing: 10) {
                 TextEditor(text: $viewModel.editableContent)
                     .font(.neurolineRounded(14, weight: .regular))
+                    .foregroundStyle(NeurolineTheme.Colors.adaptiveTextPrimary)
+                    .scrollContentBackground(.hidden)
                     .frame(minHeight: 120)
 
                 HStack {
                     Text("Type")
                         .font(.neurolineRounded(12, weight: .semibold))
-                        .foregroundStyle(NeurolineTheme.Colors.textMuted)
+                        .foregroundStyle(NeurolineTheme.Colors.adaptiveTextMuted)
                     Spacer()
                     Picker("Type", selection: $viewModel.editableType) {
                         Text("Thought").tag(ThoughtType.thought)
@@ -267,11 +271,12 @@ struct ThoughtDetailSheet: View {
                 VStack(alignment: .leading, spacing: 6) {
                     TextField("rest, clarity, family", text: $viewModel.editableTagsText)
                         .font(.neurolineRounded(13, weight: .regular))
+                        .foregroundStyle(NeurolineTheme.Colors.adaptiveTextPrimary)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                     Text("Separate tags with commas.")
                         .font(.neurolineRounded(11, weight: .regular))
-                        .foregroundStyle(NeurolineTheme.Colors.textMuted)
+                        .foregroundStyle(NeurolineTheme.Colors.adaptiveTextMuted)
                 }
 
                 if let editErrorMessage = viewModel.editErrorMessage {
@@ -303,7 +308,7 @@ struct ThoughtDetailSheet: View {
                         .foregroundStyle(NeurolineTheme.Colors.primary)
                     Text(fileLabel)
                         .font(.neurolineRounded(12, weight: .regular))
-                        .foregroundStyle(NeurolineTheme.Colors.textMuted)
+                        .foregroundStyle(NeurolineTheme.Colors.adaptiveTextMuted)
                 }
                 .padding(.top, 6)
             }
@@ -334,10 +339,10 @@ struct ThoughtDetailSheet: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(label)
                 .font(.neurolineRounded(11, weight: .semibold))
-                .foregroundStyle(NeurolineTheme.Colors.textMuted)
+                .foregroundStyle(NeurolineTheme.Colors.adaptiveTextMuted)
             Text(value)
                 .font(.neurolineRounded(13, weight: .medium))
-                .foregroundStyle(NeurolineTheme.Colors.textPrimary)
+                .foregroundStyle(NeurolineTheme.Colors.adaptiveTextPrimary)
         }
     }
 

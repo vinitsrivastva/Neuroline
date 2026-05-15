@@ -3,7 +3,8 @@ import Foundation
 // MARK: - Share handoff (main app + Share Extension; keep JSON fields in sync)
 
 enum SharedImportConstants {
-    static let appGroupIdentifier = "group.app.neuroline.shared"
+    /// Must match `com.apple.security.application-groups` in Neuroline.entitlements and NeurolineShareExtension.entitlements.
+    static let appGroupIdentifier = "group.app.neuroline.mobile"
     static let pendingFolder = "shared_imports/pending"
     static let completedFolder = "shared_imports/completed"
     static let filesFolder = "shared_imports/files"

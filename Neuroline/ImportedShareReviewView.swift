@@ -18,8 +18,6 @@ struct ImportedShareReviewView: View {
     @ObservedObject private var rc = RemoteConfigService.shared
 
     private let thoughtRepository: ThoughtRepository
-    private let thoughtClassificationService: ThoughtClassificationService
-    private let thoughtTaggingService: ThoughtTaggingService
     private let thoughtEnrichmentEngine: ThoughtEnrichmentEngine
 
     @Environment(\.dismiss) private var dismiss
@@ -35,14 +33,10 @@ struct ImportedShareReviewView: View {
     init(
         payloadId: UUID,
         thoughtRepository: ThoughtRepository = AppServices.shared.thoughtRepository,
-        thoughtClassificationService: ThoughtClassificationService = AppServices.shared.thoughtClassificationService,
-        thoughtTaggingService: ThoughtTaggingService = AppServices.shared.thoughtTaggingService,
         thoughtEnrichmentEngine: ThoughtEnrichmentEngine = AppServices.shared.thoughtEnrichmentEngine
     ) {
         self.payloadId = payloadId
         self.thoughtRepository = thoughtRepository
-        self.thoughtClassificationService = thoughtClassificationService
-        self.thoughtTaggingService = thoughtTaggingService
         self.thoughtEnrichmentEngine = thoughtEnrichmentEngine
     }
 
@@ -376,86 +370,100 @@ struct ImportedShareReviewView: View {
                 return
             }
 
+            var savedCount = 0
             for row in toSave {
-                try await persistRow(row)
+                let outcome = try await persistRow(row)
+                switch outcome {
+                case .saved, .savedWithoutAttachment:
+                    savedCount += 1
+                case .skippedEmpty:
+                    break
+                }
+            }
+
+            guard savedCount > 0 else {
+                errorMessage = "Nothing was saved. Check that each item has text or try sharing again."
+                return
             }
 
             NotificationCenter.default.post(name: .thoughtsDidChange, object: nil)
             SharedImportPayloadStore.purgePayload(id: payloadId)
-            committed = true
+            let toastMessage = savedCount == 1 ? "Saved to memory." : "Saved \(savedCount) memories."
+            MemoryToastCenter.shared.showSuccess(toastMessage)
+            dismiss()
         } catch {
             errorMessage = "Neuroline could not import this item yet."
             CrashReportingService.shared.recordNonFatal(error, context: ["feature": "share_import", "payload": payload.id.uuidString])
         }
     }
 
-    private func persistRow(_ row: ShareImportDraftRow) async throws {
+    private enum ShareImportPersistOutcome {
+        case saved
+        case savedWithoutAttachment
+        case skippedEmpty
+    }
+
+    /// Saves immediately with import defaults; classification and embeddings run in the background.
+    private func persistRow(_ row: ShareImportDraftRow) async throws -> ShareImportPersistOutcome {
         let trimmed = row.editableText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty || row.localFileRelativePath != nil else { return }
+        guard !trimmed.isEmpty || row.localFileRelativePath != nil else { return .skippedEmpty }
 
-        let classification = try? await thoughtClassificationService.classify(content: trimmed.isEmpty ? row.headline : trimmed)
-        let type = classification?.type ?? .thought
-        let tagsResult = try? await thoughtTaggingService.generateTags(
-            content: trimmed.isEmpty ? row.headline : trimmed,
-            type: type
-        )
-        let tags = (tagsResult?.tags ?? []).mergeSuggestedShareImportTags(original: row.originalType)
-
-        let source: ThoughtSource = .importSource
-
-        if row.localFileRelativePath != nil,
-           let groupURL = SharedImportPayloadStore.resolveFileURL(relativePath: row.localFileRelativePath!) {
-            let kind = row.attachmentPreviewKind ?? .unknown
-            var body = trimmed
-            if body.isEmpty {
-                body = "Imported content — \(row.headline)"
-            }
-            let saved = try await thoughtRepository.createThought(
-                content: body,
-                source: source,
-                type: type,
-                tags: tags,
-                summary: nil,
-                voiceNote: nil,
-                attachment: nil
-            )
-
-            guard FileManager.default.fileExists(atPath: groupURL.path) else {
-                throw NSError(domain: "ShareImport", code: 2, userInfo: [NSLocalizedDescriptionKey: "Attached file missing"])
-            }
-
-            let rel = try ThoughtAttachmentStorage.copyIntoThoughtFolder(
-                from: groupURL,
-                thoughtId: saved.id,
-                preferredFileName: URL(fileURLWithPath: groupURL.path).lastPathComponent
-            )
-            let migrated = Thought(
-                id: saved.id,
-                content: body,
-                source: saved.source,
-                type: type,
-                summary: saved.summary,
-                tags: tags,
-                createdAt: saved.createdAt,
-                updatedAt: Date(),
-                memoryProcessingState: saved.memoryProcessingState,
-                attachmentLocalRelativePath: rel,
-                attachmentKind: kind
-            )
-            try await thoughtRepository.updateThought(migrated)
-            thoughtEnrichmentEngine.scheduleBackgroundMemoryProcessing(thoughtId: saved.id)
-        } else {
-            let saved = try await thoughtRepository.createThought(
-                content: trimmed,
-                source: source,
-                type: type,
-                tags: tags,
-                summary: nil,
-                voiceNote: nil,
-                attachment: nil
-            )
-            thoughtEnrichmentEngine.scheduleBackgroundMemoryProcessing(thoughtId: saved.id)
+        var body = trimmed
+        if body.isEmpty {
+            body = "Imported content — \(row.headline)"
         }
+
+        let tags = [String]().mergeSuggestedShareImportTags(original: row.originalType)
+        let saved = try await thoughtRepository.createThought(
+            content: body,
+            source: .importSource,
+            type: .thought,
+            tags: tags,
+            summary: nil,
+            voiceNote: nil,
+            attachment: nil
+        )
+
+        var attachmentWarning = false
+        if let relPath = row.localFileRelativePath,
+           let groupURL = SharedImportPayloadStore.resolveFileURL(relativePath: relPath),
+           FileManager.default.fileExists(atPath: groupURL.path) {
+            let kind = row.attachmentPreviewKind ?? .unknown
+            do {
+                let rel = try ThoughtAttachmentStorage.copyIntoThoughtFolder(
+                    from: groupURL,
+                    thoughtId: saved.id,
+                    preferredFileName: groupURL.lastPathComponent
+                )
+                let migrated = Thought(
+                    id: saved.id,
+                    content: body,
+                    source: saved.source,
+                    type: saved.type,
+                    summary: saved.summary,
+                    tags: tags,
+                    createdAt: saved.createdAt,
+                    updatedAt: Date(),
+                    memoryProcessingState: saved.memoryProcessingState,
+                    attachmentLocalRelativePath: rel,
+                    attachmentKind: kind
+                )
+                try await thoughtRepository.updateThought(migrated)
+            } catch {
+                attachmentWarning = true
+                #if DEBUG
+                print("[ShareImport] attachment copy failed thoughtId=\(saved.id) error=\(error.localizedDescription)")
+                #endif
+            }
+        } else if row.localFileRelativePath != nil {
+            attachmentWarning = true
+            #if DEBUG
+            print("[ShareImport] staged file missing for thoughtId=\(saved.id) path=\(row.localFileRelativePath ?? "nil")")
+            #endif
+        }
+
+        thoughtEnrichmentEngine.scheduleBackgroundMemoryProcessing(thoughtId: saved.id)
+        return attachmentWarning ? .savedWithoutAttachment : .saved
     }
 
     private static func stripHTML(_ raw: String) -> String {

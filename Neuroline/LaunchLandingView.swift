@@ -71,6 +71,9 @@ struct AppLaunchRootView: View {
                 .transition(.opacity)
                 .zIndex(5000)
             }
+
+            MemoryToastOverlay()
+                .zIndex(4500)
         }
         .animation(.easeInOut(duration: 0.3), value: splashDone)
         .animation(.easeInOut(duration: 0.3), value: onboardingDone)

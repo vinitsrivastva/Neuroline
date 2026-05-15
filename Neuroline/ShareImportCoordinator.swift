@@ -36,6 +36,9 @@ final class ShareImportCoordinator: ObservableObject {
         }
 
         guard SharedImportPayloadStore.loadPendingPayload(id: id) != nil else {
+            #if DEBUG
+            print("[ShareImport] queued payload missing on disk id=\(id) container=\(SharedImportPayloadStore.containerURL()?.path ?? "nil")")
+            #endif
             clearPendingPayloadMarker()
             return
         }
