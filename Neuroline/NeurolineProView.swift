@@ -365,9 +365,11 @@ struct NeurolineProView: View {
             // Header
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Neuroline Pro")
+                    Text(selectedSubscriptionTitle)
                         .font(NeurolineMemoryOS.Typography.sectionTitle())
                         .foregroundStyle(NeurolineMemoryOS.Colors.textPrimary)
+                        .contentTransition(.opacity)
+                        .animation(reduceMotion ? .none : .easeInOut(duration: 0.22), value: vm.selectedBilling)
                     Text(mode == .inAppUpgrade
                          ? "Unlimited recall, deeper reflection, and your full private memory timeline."
                          : "Your full private AI memory layer.")
@@ -439,7 +441,7 @@ struct NeurolineProView: View {
             value: appeared
         )
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Neuroline Pro plan. Recommended.")
+        .accessibilityLabel("\(selectedSubscriptionTitle). \(priceValueForSelectedBilling)\(priceUnitForSelectedBilling). Recommended.")
         .accessibilityAddTraits(mode == .onboardingChoice && proIsSelected ? [.isSelected] : [])
     }
 
@@ -773,6 +775,7 @@ struct NeurolineProView: View {
             .accessibilityLabel(ctaTitle)
             .accessibilityHint(ctaAccessibilityHint)
             .animation(reduceMotion ? .none : .easeInOut(duration: 0.18), value: onboardingSelection)
+            .animation(reduceMotion ? .none : .easeInOut(duration: 0.18), value: vm.selectedBilling)
 
             // Secondary row
             secondaryRow
@@ -846,15 +849,11 @@ struct NeurolineProView: View {
 
     private var ctaTitle: String {
         if vm.isPurchasing { return "Setting up…" }
-        switch mode {
-        case .onboardingChoice:
-            return onboardingSelection == .free ? "Continue Free" : "Start Pro"
-        case .inAppUpgrade:
-            switch vm.selectedBilling {
-            case .weekly: return "Upgrade Weekly"
-            case .monthly: return "Upgrade Monthly"
-            case .yearly: return "Upgrade Yearly"
-            }
+        if mode == .onboardingChoice, onboardingSelection == .free { return "Continue Free" }
+        switch vm.selectedBilling {
+        case .weekly: return "Start Weekly Plan"
+        case .monthly: return "Start Monthly Plan"
+        case .yearly: return "Start Yearly Plan"
         }
     }
 
@@ -879,26 +878,17 @@ struct NeurolineProView: View {
     }
 
     private var ctaAccessibilityHint: String {
-        switch mode {
-        case .onboardingChoice:
-            if onboardingSelection == .free { return "Starts with the Free Starter plan" }
-            switch vm.selectedBilling {
-            case .weekly:
-                return "Starts weekly Pro subscription at \(vm.weeklyPrice) per week"
-            case .monthly:
-                return "Starts monthly Pro subscription at \(vm.monthlyPrice) per month"
-            case .yearly:
-                return "Starts yearly Pro subscription at \(vm.yearlyPrice) per year"
-            }
-        case .inAppUpgrade:
-            switch vm.selectedBilling {
-            case .weekly:
-                return "Upgrades to weekly Pro at \(vm.weeklyPrice) per week"
-            case .monthly:
-                return "Upgrades to monthly Pro at \(vm.monthlyPrice) per month"
-            case .yearly:
-                return "Upgrades to yearly Pro at \(vm.yearlyPrice) per year"
-            }
+        if mode == .onboardingChoice, onboardingSelection == .free {
+            return "Starts with the Free Starter plan"
+        }
+        return "Starts \(selectedSubscriptionTitle) at \(vm.currentDisplayPrice)"
+    }
+
+    private var selectedSubscriptionTitle: String {
+        switch vm.selectedBilling {
+        case .weekly: return "Neuroline Pro Weekly"
+        case .monthly: return "Neuroline Pro Monthly"
+        case .yearly: return "Neuroline Pro Yearly"
         }
     }
 
