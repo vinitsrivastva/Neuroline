@@ -1,8 +1,8 @@
 import Foundation
 
 enum AppEnvironment: String {
-    case development
-    case production
+    case development = "DEVELOPMENT"
+    case production = "PRODUCTION"
 
     static var current: AppEnvironment {
         let value = Bundle.main.object(forInfoDictionaryKey: "APP_ENVIRONMENT") as? String ?? "PRODUCTION"

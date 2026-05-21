@@ -15,16 +15,16 @@
 	<key>STORAGE_BUCKET</key>
 	<string>neuroline-742bb.firebasestorage.app</string>
 	<key>IS_ADS_ENABLED</key>
-	<false/>
+	<false></false>
 	<key>IS_ANALYTICS_ENABLED</key>
-	<false/>
+	<true></true>
 	<key>IS_APPINVITE_ENABLED</key>
-	<true/>
+	<true></true>
 	<key>IS_GCM_ENABLED</key>
-	<true/>
+	<true></true>
 	<key>IS_SIGNIN_ENABLED</key>
-	<true/>
+	<true></true>
 	<key>GOOGLE_APP_ID</key>
-	<string>1:640372543840:ios:702f9015e450d57ec74e05</string>
+	<string>1:640372543840:ios:8ee23fd546163960c74e05</string>
 </dict>
 </plist>

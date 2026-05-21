@@ -22,6 +22,24 @@
 }
 @end
 
+@implementation WhisperCppTranscriptionMetrics
+
+- (instancetype)initWithText:(NSString *)text
+    averageTokenProbability:(float)averageTokenProbability
+      maxNoSpeechProbability:(float)maxNoSpeechProbability
+            spokenTokenCount:(NSInteger)spokenTokenCount {
+    self = [super init];
+    if (self) {
+        _text = [text copy];
+        _averageTokenProbability = averageTokenProbability;
+        _maxNoSpeechProbability = maxNoSpeechProbability;
+        _spokenTokenCount = spokenTokenCount;
+    }
+    return self;
+}
+
+@end
+
 @implementation WhisperCppBridge
 
 - (instancetype)init {
@@ -58,19 +76,19 @@
 #endif
 }
 
-- (NSString *)transcribeAudioAtPath:(NSString *)audioPath {
+- (WhisperCppTranscriptionMetrics *)transcribeAudioWithMetricsAtPath:(NSString *)audioPath {
 #if !NEUROLINE_WHISPER_AVAILABLE
     (void)audioPath;
-    return @"";
+    return nil;
 #else
     if (context == nullptr || audioPath.length == 0) {
-        return @"";
+        return nil;
     }
 
     NSError *readError = nil;
     NSData *data = [NSData dataWithContentsOfFile:audioPath options:0 error:&readError];
     if (data == nil || data.length <= 44) {
-        return @"";
+        return nil;
     }
 
     const uint8_t *bytes = (const uint8_t *)data.bytes;
@@ -78,7 +96,7 @@
     const BOOL riff = (memcmp(bytes, "RIFF", 4) == 0);
     const BOOL wave = (memcmp(bytes + 8, "WAVE", 4) == 0);
     if (!riff || !wave) {
-        return @"";
+        return nil;
     }
 
     uint16_t numChannels = 0;
@@ -103,7 +121,7 @@
             sampleRate = *(const uint32_t *)(bytes + chunkDataOffset + 4);
             bitsPerSample = *(const uint16_t *)(bytes + chunkDataOffset + 14);
             if (audioFormat != 1) {
-                return @"";
+                return nil;
             }
         } else if (memcmp(chunkId, "data", 4) == 0) {
             dataOffset = chunkDataOffset;
@@ -115,13 +133,13 @@
     }
 
     if (dataOffset == 0 || dataSize == 0 || numChannels != 1 || sampleRate != 16000 || bitsPerSample != 16) {
-        return @"";
+        return nil;
     }
 
     const int16_t *pcm = (const int16_t *)(bytes + dataOffset);
     const int sampleCount = (int)(dataSize / sizeof(int16_t));
     if (sampleCount <= 0) {
-        return @"";
+        return nil;
     }
 
     std::vector<float> pcmf32((size_t)sampleCount);
@@ -139,18 +157,46 @@
     params.no_timestamps = true;
     params.single_segment = false;
     params.language = "en";
+    params.suppress_blank = true;
+    params.suppress_nst = true;
+    params.no_speech_thold = 0.6f;
+    params.logprob_thold = -1.0f;
 
     if (whisper_full(context, params, pcmf32.data(), sampleCount) != 0) {
-        return @"";
+        return nil;
     }
 
     const int nSegments = whisper_full_n_segments(context);
     if (nSegments <= 0) {
-        return @"";
+        return nil;
     }
 
     NSMutableString *result = [NSMutableString string];
+    float maxNoSpeechProbability = 0.0f;
+    float tokenProbabilitySum = 0.0f;
+    NSInteger spokenTokenCount = 0;
+
     for (int i = 0; i < nSegments; i++) {
+        const float noSpeechProbability = whisper_full_get_segment_no_speech_prob(context, i);
+        if (noSpeechProbability > maxNoSpeechProbability) {
+            maxNoSpeechProbability = noSpeechProbability;
+        }
+
+        const int nTokens = whisper_full_n_tokens(context, i);
+        for (int j = 0; j < nTokens; j++) {
+            const whisper_token_data tokenData = whisper_full_get_token_data(context, i, j);
+            const char *tokenText = whisper_full_get_token_text(context, i, j);
+            if (tokenText == nullptr || tokenText[0] == '\0') {
+                continue;
+            }
+            if (tokenText[0] == '[') {
+                continue;
+            }
+
+            tokenProbabilitySum += tokenData.p;
+            spokenTokenCount += 1;
+        }
+
         const char *text = whisper_full_get_segment_text(context, i);
         if (text == nullptr) {
             continue;
@@ -167,7 +213,14 @@
         [result appendString:segment];
     }
 
-    return result.copy;
+    const float averageTokenProbability = spokenTokenCount > 0
+        ? (tokenProbabilitySum / (float)spokenTokenCount)
+        : 0.0f;
+
+    return [[WhisperCppTranscriptionMetrics alloc] initWithText:result.copy
+                                        averageTokenProbability:averageTokenProbability
+                                          maxNoSpeechProbability:maxNoSpeechProbability
+                                                spokenTokenCount:spokenTokenCount];
 #endif
 }
 

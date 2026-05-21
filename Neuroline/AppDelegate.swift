@@ -15,11 +15,18 @@ import RevenueCat
 @main
 class AppDelegate: UIResponder, UIApplicationDelegate {
 
+    private let firebaseConfigured: Bool
 
+    override init() {
+        // Configure before any Firebase subsystem (Crashlytics, Remote Config) can initialize.
+        firebaseConfigured = FirebaseBootstrap.configureIfPlistPresent()
+        super.init()
+    }
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        let firebaseConfigured = FirebaseBootstrap.configureIfPlistPresent()
-        CrashReportingService.shared.configure()
+        CrashReportingService.shared.configure(firebaseIsConfigured: firebaseConfigured)
+        AnalyticsService.shared.configure(firebaseIsConfigured: firebaseConfigured)
+        AnalyticsService.shared.logAppOpen()
 
         Task { @MainActor in
             RemoteConfigService.shared.configureLocalDefaultsOnly()

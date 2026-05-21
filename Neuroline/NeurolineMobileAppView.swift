@@ -78,6 +78,7 @@ struct NeurolineMobileAppView: View {
         case .recall: label = "recall"
         }
         CrashReportingService.shared.setLastScreen(label)
+        AnalyticsService.shared.logScreen(label)
     }
 }
 

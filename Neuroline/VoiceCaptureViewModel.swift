@@ -150,18 +150,23 @@ final class VoiceCaptureViewModel: ObservableObject {
             return
         }
 
+        if VoiceCaptureTranscriptValidator.shouldDiscardRecording(
+            duration: recordingDuration,
+            audioURL: audioURL
+        ) {
+            discardEmptyCapture(audioURL: audioURL)
+            return
+        }
+
         state = .transcribing
         do {
-            let transcript = try await whisperService.transcribe(audioURL: audioURL)
-            let cleanedTranscript = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
-            if isBlankTranscriptMarker(cleanedTranscript) {
-                // Treat blank audio as a no-op: discard and return to ready state.
-                recorderService.deleteRecording(at: audioURL)
-                transcriptText = ""
-                saveStatusMessage = nil
-                lastAudioURL = nil
-                clearError()
-                state = .idle
+            let output = try await whisperService.transcribe(audioURL: audioURL)
+            let cleanedTranscript = output.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if VoiceCaptureTranscriptValidator.shouldDiscardTranscript(
+                cleanedTranscript,
+                speechConfidence: output.speechConfidence
+            ) {
+                discardEmptyCapture(audioURL: audioURL)
                 return
             }
             transcriptText = cleanedTranscript
@@ -172,13 +177,7 @@ final class VoiceCaptureViewModel: ObservableObject {
             await presentPaywallIfThoughtQuotaReached()
         } catch {
             if let whisperError = error as? WhisperTranscriptionError, whisperError == .emptyTranscript {
-                // Silent discard for empty/blank captures.
-                recorderService.deleteRecording(at: audioURL)
-                transcriptText = ""
-                saveStatusMessage = nil
-                lastAudioURL = nil
-                clearError()
-                state = .idle
+                discardEmptyCapture(audioURL: audioURL)
                 return
             }
             fail(with: mapErrorToMessage(error))
@@ -234,11 +233,8 @@ final class VoiceCaptureViewModel: ObservableObject {
     func saveThought() {
         guard canSaveTranscribedThought else { return }
         let content = transcriptText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !isBlankTranscriptMarker(content) else {
-            let message = "I couldn't save this thought locally. Please try again."
-            errorMessage = message
-            MemoryToastCenter.shared.showError(message)
-            state = .failed(message)
+        guard !VoiceCaptureTranscriptValidator.shouldDiscardTranscript(content, speechConfidence: nil) else {
+            discardEmptyCapture()
             return
         }
 
@@ -363,6 +359,23 @@ final class VoiceCaptureViewModel: ObservableObject {
         return "\(minutes):" + String(format: "%02d", remaining)
     }
 
+    private func discardEmptyCapture(audioURL: URL? = nil) {
+        if let audioURL {
+            recorderService.deleteRecording(at: audioURL)
+        } else if let lastAudioURL {
+            recorderService.deleteRecording(at: lastAudioURL)
+        }
+        transcriptText = ""
+        recordingDuration = 0
+        saveStatusMessage = nil
+        memoryConnectionStatusMessage = nil
+        lastAudioURL = nil
+        lastCaptureSavedThoughtId = nil
+        hasSavedCurrentTranscript = false
+        clearError()
+        state = .idle
+    }
+
     private func fail(with message: String) {
         errorMessage = message
         state = .failed(message)
@@ -408,23 +421,4 @@ final class VoiceCaptureViewModel: ObservableObject {
         isPreparingModel = (state == .preparingModel)
     }
 
-    private func isBlankTranscriptMarker(_ text: String) -> Bool {
-        let cleaned = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if cleaned.isEmpty { return true }
-        let normalized = cleaned
-            .replacingOccurrences(of: "_", with: "")
-            .replacingOccurrences(of: "-", with: "")
-            .replacingOccurrences(of: "[", with: "")
-            .replacingOccurrences(of: "]", with: "")
-            .replacingOccurrences(of: " ", with: "")
-            .lowercased()
-        let blankMarkers: Set<String> = [
-            "blankaudio",
-            "nospeech",
-            "emptyaudio",
-            "emptytranscript",
-            "silence"
-        ]
-        return blankMarkers.contains(normalized)
-    }
 }

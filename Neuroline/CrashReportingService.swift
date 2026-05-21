@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FirebaseCore)
+import FirebaseCore
+#endif
 #if canImport(FirebaseCrashlytics)
 import FirebaseCrashlytics
 #endif
@@ -11,26 +14,44 @@ final class CrashReportingService {
     static let shared = CrashReportingService()
 
     private var didConfigure = false
+    private var isCrashlyticsEnabled = false
 
     private init() {}
 
-    func configure() {
+    /// Call only after `FirebaseBootstrap.configureIfPlistPresent()` succeeds.
+    func configure(firebaseIsConfigured: Bool) {
         guard !didConfigure else { return }
         didConfigure = true
 
+        guard firebaseIsConfigured else {
+            #if DEBUG
+            print("[CrashReporting] skipped — Firebase not configured")
+            #endif
+            return
+        }
+
         #if canImport(FirebaseCrashlytics)
+        #if canImport(FirebaseCore)
+        guard FirebaseApp.app() != nil else {
+            #if DEBUG
+            print("[CrashReporting] skipped — FirebaseApp is nil")
+            #endif
+            return
+        }
+        #endif
         #if DEBUG
         let force = ProcessInfo.processInfo.environment["NEUROLINE_FORCE_CRASHLYTICS_DEBUG"] == "1"
         Crashlytics.crashlytics().setCrashlyticsCollectionEnabled(force)
         #else
         Crashlytics.crashlytics().setCrashlyticsCollectionEnabled(true)
         #endif
+        isCrashlyticsEnabled = true
         #endif
 
         setStaticDeviceContext()
 
         #if DEBUG
-        print("[CrashReporting] configured=\(didConfigure) collectionEnabled=\(isCollectionEnabledForDebugLog())")
+        print("[CrashReporting] configured=true collectionEnabled=\(isCollectionEnabledForDebugLog())")
         #endif
     }
 
@@ -97,12 +118,14 @@ final class CrashReportingService {
         print("[CrashReporting] \(message)")
         #endif
         #if canImport(FirebaseCrashlytics)
+        guard isCrashlyticsEnabled else { return }
         Crashlytics.crashlytics().log(message)
         #endif
     }
 
     func recordNonFatal(_ error: Error, context: [String: String] = [:]) {
         #if canImport(FirebaseCrashlytics)
+        guard isCrashlyticsEnabled else { return }
         for (k, v) in context.prefix(64) {
             Crashlytics.crashlytics().setCustomValue(v, forKey: sanitizeKey(k))
         }
@@ -118,6 +141,7 @@ final class CrashReportingService {
 
     private func setKey(_ key: String, _ value: String) {
         #if canImport(FirebaseCrashlytics)
+        guard isCrashlyticsEnabled else { return }
         Crashlytics.crashlytics().setCustomValue(value, forKey: sanitizeKey(key))
         #endif
     }

@@ -55,7 +55,7 @@ actor WhisperCppTranscriptionService {
         modelLoaded = true
     }
 
-    func transcribe(audioURL: URL) async throws -> String {
+    func transcribe(audioURL: URL) async throws -> WhisperTranscriptionOutput {
         try await prepare()
 
         guard audioURL.isFileURL else {
@@ -71,15 +71,26 @@ actor WhisperCppTranscriptionService {
             throw WhisperTranscriptionError.invalidAudioFile
         }
 
-        let transcript = try await Task.detached(priority: .userInitiated) { [bridge] in
-            bridge.transcribeAudio(atPath: path)
-        }.value.trimmingCharacters(in: .whitespacesAndNewlines)
+        let metrics = try await Task.detached(priority: .userInitiated) { [bridge] in
+            bridge.transcribeAudioWithMetrics(atPath: path)
+        }.value
 
-        if transcript.isEmpty {
+        guard let metrics else {
             throw WhisperTranscriptionError.emptyTranscript
         }
 
-        return transcript
+        let transcript = metrics.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let confidence = WhisperSpeechConfidence(
+            averageTokenProbability: metrics.averageTokenProbability,
+            maxNoSpeechProbability: metrics.maxNoSpeechProbability,
+            spokenTokenCount: metrics.spokenTokenCount
+        )
+
+        if VoiceCaptureTranscriptValidator.shouldDiscardTranscript(transcript, speechConfidence: confidence) {
+            throw WhisperTranscriptionError.emptyTranscript
+        }
+
+        return WhisperTranscriptionOutput(text: transcript, speechConfidence: confidence)
     }
 
     func unload() {
