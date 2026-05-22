@@ -17,6 +17,12 @@ struct SemanticRecallMemoryOS: View {
     @State private var showProUpgrade = false
     @State private var headerAppeared = false
 
+    private static let rotatingPlaceholders = [
+        "What have I been anxious about lately?",
+        "What ideas keep coming back?",
+        "How have I changed this month?"
+    ]
+
     // MARK: - Body
 
     var body: some View {
@@ -150,7 +156,7 @@ struct SemanticRecallMemoryOS: View {
 
     private var recallInputField: some View {
         HStack(spacing: NeurolineMemoryOS.Spacing.md) {
-            Image(systemName: "magnifyingglass")
+            Image(systemName: "sparkles")
                 .font(.neurolineRounded(16, weight: .medium))
                 .foregroundStyle(
                     isQueryFocused
@@ -159,14 +165,24 @@ struct SemanticRecallMemoryOS: View {
                 )
                 .animation(NeurolineMemoryOS.Motion.spring, value: isQueryFocused)
 
-            TextField("Recall what's been on your mind...", text: $viewModel.query)
-                .font(NeurolineMemoryOS.Typography.body())
-                .foregroundStyle(NeurolineMemoryOS.Colors.textPrimary)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .focused($isQueryFocused)
-                .submitLabel(.search)
-                .onSubmit { submitRecall() }
+            ZStack(alignment: .leading) {
+                if viewModel.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    RecallRotatingPlaceholder(
+                        suggestions: Self.rotatingPlaceholders,
+                        reduceMotion: reduceMotion
+                    )
+                    .allowsHitTesting(false)
+                }
+
+                TextField("", text: $viewModel.query)
+                    .font(NeurolineMemoryOS.Typography.body())
+                    .foregroundStyle(NeurolineMemoryOS.Colors.textPrimary)
+                    .textInputAutocapitalization(.sentences)
+                    .autocorrectionDisabled()
+                    .focused($isQueryFocused)
+                    .submitLabel(.send)
+                    .onSubmit { submitRecall() }
+            }
 
             Button { submitRecall() } label: {
                 ZStack {
@@ -182,7 +198,7 @@ struct SemanticRecallMemoryOS: View {
                         )
                         .frame(width: 36, height: 36)
 
-                    Image(systemName: "arrow.right")
+                    Image(systemName: "arrow.up")
                         .font(.neurolineRounded(14, weight: .semibold))
                         .foregroundStyle(canSubmit ? .white : NeurolineMemoryOS.Colors.textTertiary)
                 }
@@ -192,24 +208,17 @@ struct SemanticRecallMemoryOS: View {
         }
         .padding(NeurolineMemoryOS.Spacing.lg)
         .background(
-            ZStack {
-                RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.lg, style: .continuous)
-                    .fill(NeurolineMemoryOS.Gradients.glassShimmer)
-                RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.lg, style: .continuous)
-                    .strokeBorder(
-                        isQueryFocused
-                            ? NeurolineMemoryOS.Colors.neuralViolet.opacity(0.40)
-                            : NeurolineMemoryOS.Colors.border,
-                        lineWidth: isQueryFocused ? 1.5 : 1
-                    )
-                    .animation(NeurolineMemoryOS.Motion.spring, value: isQueryFocused)
-            }
+            RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.lg, style: .continuous)
+                .fill(NeurolineMemoryOS.Gradients.glassShimmer)
         )
+        .overlay {
+            RecallInputGradientBorder(isFocused: isQueryFocused, reduceMotion: reduceMotion)
+        }
         .shadow(
             color: isQueryFocused
-                ? NeurolineMemoryOS.Colors.neuralViolet.opacity(0.12)
+                ? NeurolineMemoryOS.Colors.neuralViolet.opacity(0.14)
                 : NeurolineMemoryOS.Elevation.card().0,
-            radius: isQueryFocused ? 18 : NeurolineMemoryOS.Elevation.card().1,
+            radius: isQueryFocused ? 20 : NeurolineMemoryOS.Elevation.card().1,
             x: 0,
             y: NeurolineMemoryOS.Elevation.card().3
         )
@@ -232,7 +241,7 @@ struct SemanticRecallMemoryOS: View {
                 .padding(.top, NeurolineMemoryOS.Spacing.xl)
                 .transition(.opacity.combined(with: .scale(scale: 0.97)))
 
-        // Result state
+        // Result state — conversational answer + source memories
         } else if let answer = viewModel.answer {
             VStack(spacing: 0) {
                 MemoryAnswerCard(answer: answer)
@@ -243,29 +252,10 @@ struct SemanticRecallMemoryOS: View {
                         .padding(.top, NeurolineMemoryOS.Spacing.md)
                 }
 
-                if !viewModel.results.isEmpty {
-                    connectedMemoriesSection(
-                        title: "CONNECTED MEMORIES",
-                        iconName: "link",
-                        results: viewModel.results,
-                        quality: .strong
-                    )
-                    .padding(.top, NeurolineMemoryOS.Spacing.xl)
-                }
-
-                if !viewModel.possibleResults.isEmpty {
-                    connectedMemoriesSection(
-                        title: "RELATED THREADS",
-                        iconName: "sparkle",
-                        results: viewModel.possibleResults,
-                        quality: .possible
-                    )
-                    .padding(.top, NeurolineMemoryOS.Spacing.lg)
-                }
-
-                if viewModel.matchQuality == .none
-                    && viewModel.results.isEmpty
-                    && viewModel.possibleResults.isEmpty {
+                if !allSourceMemories.isEmpty {
+                    fromYourMemoriesSection
+                        .padding(.top, NeurolineMemoryOS.Spacing.xl)
+                } else if viewModel.matchQuality == .none {
                     noMatchCard
                         .padding(.top, NeurolineMemoryOS.Spacing.xl)
                 }
@@ -363,43 +353,35 @@ struct SemanticRecallMemoryOS: View {
         }
     }
 
-    // MARK: - Connected Memories
+    // MARK: - Source Memories
 
-    private func connectedMemoriesSection(
-        title: String,
-        iconName: String,
-        results: [VectorSearchResult],
-        quality: RecallMatchQuality
-    ) -> some View {
+    private var allSourceMemories: [(result: VectorSearchResult, quality: RecallMatchQuality)] {
+        viewModel.results.map { ($0, RecallMatchQuality.strong) }
+            + viewModel.possibleResults.map { ($0, RecallMatchQuality.possible) }
+    }
+
+    private var fromYourMemoriesSection: some View {
         VStack(alignment: .leading, spacing: NeurolineMemoryOS.Spacing.md) {
             HStack(spacing: NeurolineMemoryOS.Spacing.sm) {
-                Image(systemName: iconName)
+                Image(systemName: "tray.full")
                     .font(.neurolineRounded(11, weight: .semibold))
                     .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
-                Text(title)
-                    .font(NeurolineMemoryOS.Typography.micro())
-                    .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
-                    .kerning(1.0)
+                Text("From your memories")
+                    .font(NeurolineMemoryOS.Typography.bodyMedium())
+                    .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
                 Spacer()
-                Text("\(results.count)")
-                    .font(NeurolineMemoryOS.Typography.micro())
-                    .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(NeurolineMemoryOS.Colors.surfaceTinted)
-                    .clipShape(Capsule())
             }
 
             VStack(spacing: NeurolineMemoryOS.Spacing.sm) {
-                ForEach(Array(results.enumerated()), id: \.element.id) { index, result in
+                ForEach(Array(allSourceMemories.enumerated()), id: \.element.result.id) { index, item in
                     ConnectedMemoryCard(
-                        content: excerpt(result.thought.content),
-                        timestamp: relativeTime(result.thought.createdAt),
-                        tags: result.thought.tags,
-                        score: result.score,
-                        quality: quality,
-                        mergedDuplicateBadge: result.mergedDuplicateCount > 1
-                            ? "Repeated \(result.mergedDuplicateCount)×"
+                        content: excerpt(item.result.thought.content),
+                        timestamp: relativeTime(item.result.thought.createdAt),
+                        tags: item.result.thought.tags,
+                        score: item.result.score,
+                        quality: item.quality,
+                        mergedDuplicateBadge: item.result.mergedDuplicateCount > 1
+                            ? "Repeated \(item.result.mergedDuplicateCount)×"
                             : nil,
                         animationDelay: Double(index) * 0.06
                     )
@@ -705,6 +687,85 @@ private struct RecallLoadingView: View {
     }
 }
 
+// MARK: - Rotating Placeholder
+
+private struct RecallRotatingPlaceholder: View {
+    let suggestions: [String]
+    let reduceMotion: Bool
+
+    @State private var index = 0
+    @State private var opacity: Double = 1
+
+    private let interval: TimeInterval = 3
+
+    var body: some View {
+        Text(suggestions.isEmpty ? "" : suggestions[index % suggestions.count])
+            .font(NeurolineMemoryOS.Typography.body())
+            .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
+            .lineLimit(2)
+            .opacity(opacity)
+            .animation(reduceMotion ? .none : .easeInOut(duration: 0.45), value: opacity)
+            .task(id: suggestions.count) { await rotateSuggestions() }
+    }
+
+    private func rotateSuggestions() async {
+        guard suggestions.count > 1, !reduceMotion else { return }
+        while !Task.isCancelled {
+            try? await Task.sleep(nanoseconds: UInt64(interval * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.35)) { opacity = 0 }
+            try? await Task.sleep(nanoseconds: 350_000_000)
+            guard !Task.isCancelled else { return }
+            index = (index + 1) % suggestions.count
+            withAnimation(.easeIn(duration: 0.35)) { opacity = 1 }
+        }
+    }
+}
+
+// MARK: - Animated Gradient Input Border
+
+private struct RecallInputGradientBorder: View {
+    let isFocused: Bool
+    let reduceMotion: Bool
+
+    @State private var phase: CGFloat = 0
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.lg, style: .continuous)
+            .strokeBorder(borderStyle, lineWidth: isFocused ? 1.5 : 1)
+            .animation(NeurolineMemoryOS.Motion.spring, value: isFocused)
+            .onChange(of: isFocused) { _, focused in
+                if focused && !reduceMotion {
+                    withAnimation(.linear(duration: 2.8).repeatForever(autoreverses: false)) { phase = 1 }
+                } else {
+                    phase = 0
+                }
+            }
+            .onAppear {
+                guard isFocused, !reduceMotion else { return }
+                withAnimation(.linear(duration: 2.8).repeatForever(autoreverses: false)) { phase = 1 }
+            }
+    }
+
+    private var borderStyle: AnyShapeStyle {
+        if isFocused {
+            AnyShapeStyle(
+                LinearGradient(
+                    colors: [
+                        NeurolineMemoryOS.Colors.neuralViolet,
+                        NeurolineMemoryOS.Colors.memoryBlue,
+                        NeurolineMemoryOS.Colors.neuralViolet.opacity(0.85)
+                    ],
+                    startPoint: UnitPoint(x: -0.25 + phase, y: 0),
+                    endPoint: UnitPoint(x: 0.75 + phase, y: 1)
+                )
+            )
+        } else {
+            AnyShapeStyle(NeurolineMemoryOS.Colors.border)
+        }
+    }
+}
+
 // MARK: - Memory Answer Card
 
 private struct MemoryAnswerCard: View {
@@ -715,30 +776,34 @@ private struct MemoryAnswerCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: NeurolineMemoryOS.Spacing.lg) {
             HStack(spacing: NeurolineMemoryOS.Spacing.sm) {
-                Image(systemName: "sparkles")
-                    .font(.neurolineRounded(13, weight: .semibold))
-                    .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet)
-                Text("MEMORY ANSWER")
-                    .font(NeurolineMemoryOS.Typography.micro())
+                ZStack {
+                    Circle()
+                        .fill(
+                            LinearGradient(
+                                colors: [
+                                    NeurolineMemoryOS.Colors.neuralViolet.opacity(0.18),
+                                    NeurolineMemoryOS.Colors.memoryBlue.opacity(0.14)
+                                ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                        .frame(width: 28, height: 28)
+                    Image(systemName: "sparkles")
+                        .font(.neurolineRounded(13, weight: .semibold))
+                        .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet)
+                }
+                Text("Memory")
+                    .font(NeurolineMemoryOS.Typography.caption())
                     .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
-                    .kerning(1.0)
                 Spacer()
             }
 
             Text(answer)
-                .font(NeurolineMemoryOS.Typography.cardTitle())
+                .font(NeurolineMemoryOS.Typography.body())
                 .foregroundStyle(NeurolineMemoryOS.Colors.textPrimary)
-                .lineSpacing(5)
+                .lineSpacing(6)
                 .fixedSize(horizontal: false, vertical: true)
-
-            HStack(spacing: 6) {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.neurolineRounded(12, weight: .semibold))
-                    .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet)
-                Text("From your saved memories")
-                    .font(NeurolineMemoryOS.Typography.caption())
-                    .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
-            }
         }
         .padding(NeurolineMemoryOS.Spacing.xl)
         .frame(maxWidth: .infinity, alignment: .leading)

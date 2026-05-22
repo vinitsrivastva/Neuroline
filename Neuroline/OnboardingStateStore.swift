@@ -3,6 +3,10 @@ import SwiftUI
 
 enum OnboardingStateStore {
     static let key = "hasCompletedOnboarding"
+    /// User chose "Skip setup, explore first" on the welcome step (before paywall).
+    static let skippedMemorySeedSetupKey = "neuroline.skippedMemorySeedSetup"
+    /// After onboarding, open Capture tab (voice) on first app entry.
+    static let openCaptureOnLaunchKey = "neuroline.openCaptureAfterOnboarding"
 }
 
 enum NotificationOnboardingStore {

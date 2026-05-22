@@ -20,9 +20,13 @@ struct MemoryCapsule: View {
                     
                     Spacer()
                     
-                    Text(relativeTime)
+                    Text(timestamp.text)
                         .font(NeurolineMemoryOS.Typography.micro())
-                        .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
+                    .foregroundStyle(
+                        timestamp.isOverdue
+                            ? Color(red: 0.78, green: 0.36, blue: 0.36)
+                            : NeurolineMemoryOS.Colors.textTertiary
+                    )
                         .textCase(.uppercase)
                         .kerning(0.8)
                 }
@@ -53,41 +57,33 @@ struct MemoryCapsule: View {
             }
             .padding(NeurolineMemoryOS.Spacing.lg)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                ZStack {
-                    // Glass surface
-                    RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.xl, style: .continuous)
-                        .fill(NeurolineMemoryOS.Gradients.glassShimmer)
-                    
-                    // Border
-                    RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.xl, style: .continuous)
-                        .strokeBorder(
-                            LinearGradient(
-                                colors: [
-                                    NeurolineMemoryOS.Colors.border.opacity(0.6),
-                                    NeurolineMemoryOS.Colors.borderSubtle.opacity(0.4)
-                                ],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            ),
-                            lineWidth: 1
-                        )
-                }
+            .background(capsuleCardBackground)
+            .overlay(
+                RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.xl, style: .continuous)
+                    .strokeBorder(ThoughtTypeCardStyle.borderGradient(for: thought.type), lineWidth: 1)
             )
+            .clipShape(RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.xl, style: .continuous))
             .shadow(
-                color: NeurolineMemoryOS.Elevation.card().0,
+                color: ThoughtTypeCardStyle.shadowColor(for: thought.type),
                 radius: NeurolineMemoryOS.Elevation.card().1,
-                x: NeurolineMemoryOS.Elevation.card().2,
+                x: 0,
                 y: NeurolineMemoryOS.Elevation.card().3
             )
         }
         .padding(.vertical, 4)
     }
     
-    private var relativeTime: String {
-        let formatter = RelativeDateTimeFormatter()
-        formatter.unitsStyle = .abbreviated
-        return formatter.localizedString(for: thought.createdAt, relativeTo: Date())
+    private var timestamp: ThoughtScheduleFormatter.TimestampDisplay {
+        ThoughtScheduleFormatter.capsuleTimestamp(for: thought)
+    }
+
+    private var capsuleCardBackground: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.xl, style: .continuous)
+                .fill(NeurolineMemoryOS.Gradients.glassShimmer)
+            RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.xl, style: .continuous)
+                .fill(ThoughtTypeCardStyle.typeTint(for: thought.type))
+        }
     }
 }
 
@@ -149,14 +145,16 @@ struct MemoryThreadRail: View {
 
 struct ThoughtTypeChip: View {
     let type: ThoughtType
+
+    private var accent: Color { ThoughtTypeCardStyle.accentColor(for: type) }
     
     var body: some View {
         Text(typeLabel)
             .font(NeurolineMemoryOS.Typography.micro())
-            .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet)
+            .foregroundStyle(accent)
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
-            .background(NeurolineMemoryOS.Colors.neuralViolet.opacity(0.1))
+            .background(accent.opacity(type == .reminder ? 0.10 : 0.09))
             .clipShape(Capsule())
     }
     
@@ -418,10 +416,17 @@ struct LoadingMemorySkeleton: View {
             }
             .padding(NeurolineMemoryOS.Spacing.lg)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(NeurolineMemoryOS.Colors.surfaceElevated)
+            .background(
+                ZStack {
+                    RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.xl, style: .continuous)
+                        .fill(NeurolineMemoryOS.Gradients.glassShimmer)
+                    RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.xl, style: .continuous)
+                        .fill(ThoughtTypeCardStyle.typeTint(for: .thought))
+                }
+            )
             .overlay(
                 RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.xl, style: .continuous)
-                    .strokeBorder(NeurolineMemoryOS.Colors.borderSubtle, lineWidth: 1)
+                    .strokeBorder(ThoughtTypeCardStyle.borderGradient(for: .thought), lineWidth: 1)
             )
             .clipShape(RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.xl, style: .continuous))
         }

@@ -50,19 +50,21 @@ struct ReflectionMemoryOS: View {
                         )
 
                     // Hero summary card
-                    ReflectionHeroCard(
-                        insightCount: displayInsights.count,
-                        hasEnoughData: viewModel.hasEnoughData,
-                        reduceMotion: reduceMotion
-                    )
-                    .padding(.top, NeurolineMemoryOS.Spacing.xl)
-                    .padding(.horizontal, NeurolineMemoryOS.Spacing.xl)
-                    .opacity(heroVisible ? 1 : 0)
-                    .offset(y: heroVisible ? 0 : 8)
-                    .animation(
-                        reduceMotion ? .none : .spring(response: 0.55, dampingFraction: 0.82).delay(0.10),
-                        value: heroVisible
-                    )
+                    if shouldShowHeroCard {
+                        ReflectionHeroCard(
+                            insightCount: displayInsights.count,
+                            hasEnoughData: viewModel.hasEnoughData,
+                            reduceMotion: reduceMotion
+                        )
+                        .padding(.top, NeurolineMemoryOS.Spacing.xl)
+                        .padding(.horizontal, NeurolineMemoryOS.Spacing.xl)
+                        .opacity(heroVisible ? 1 : 0)
+                        .offset(y: heroVisible ? 0 : 8)
+                        .animation(
+                            reduceMotion ? .none : .spring(response: 0.55, dampingFraction: 0.82).delay(0.10),
+                            value: heroVisible
+                        )
+                    }
 
                     // Content
                     contentSection
@@ -75,6 +77,7 @@ struct ReflectionMemoryOS: View {
         }
         .preferredColorScheme(appearanceManager.currentMode.colorScheme)
         .onAppear {
+            viewModel.syncReflectionRefreshQuota()
             headerVisible = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
                 heroVisible = true
@@ -147,7 +150,12 @@ struct ReflectionMemoryOS: View {
 
             Spacer()
 
-            // Refresh button
+            reflectionRefreshControl
+        }
+    }
+
+    private var reflectionRefreshControl: some View {
+        VStack(alignment: .trailing, spacing: 4) {
             Button {
                 Task { await viewModel.refreshInsights() }
             } label: {
@@ -162,20 +170,52 @@ struct ReflectionMemoryOS: View {
                             value: viewModel.isGenerating
                         )
 
-                    Text(viewModel.isGenerating ? "Reflecting…" : "Refresh")
+                    Text(viewModel.isGenerating ? "Reflecting…" : "See another angle")
                         .font(NeurolineMemoryOS.Typography.caption())
                 }
-                .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet)
+                .foregroundStyle(reflectionRefreshButtonEnabled ? NeurolineMemoryOS.Colors.neuralViolet : NeurolineMemoryOS.Colors.textTertiary)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 7)
-                .background(NeurolineMemoryOS.Colors.neuralViolet.opacity(0.09))
+                .background(NeurolineMemoryOS.Colors.neuralViolet.opacity(reflectionRefreshButtonEnabled ? 0.09 : 0.05))
                 .clipShape(Capsule())
-                .overlay(Capsule().strokeBorder(NeurolineMemoryOS.Colors.neuralViolet.opacity(0.18), lineWidth: 1))
+                .overlay(
+                    Capsule().strokeBorder(
+                        NeurolineMemoryOS.Colors.neuralViolet.opacity(reflectionRefreshButtonEnabled ? 0.18 : 0.10),
+                        lineWidth: 1
+                    )
+                )
             }
             .buttonStyle(MemoryButtonStyle())
-            .disabled(viewModel.isGenerating)
-            .accessibilityLabel(viewModel.isGenerating ? "Reflecting on your memories" : "Refresh reflections")
+            .disabled(!reflectionRefreshButtonEnabled)
+            .accessibilityLabel(
+                viewModel.isGenerating
+                    ? "Reflecting on your memories"
+                    : "See another angle"
+            )
+
+            if !isPro {
+                if let remaining = viewModel.reflectionRefreshRemainingToday, remaining > 0 {
+                    Text("\(remaining) remaining today")
+                        .font(NeurolineMemoryOS.Typography.micro())
+                        .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
+                } else {
+                    Button {
+                        showProUpgrade = true
+                    } label: {
+                        Text("Unlock unlimited in Pro")
+                            .font(NeurolineMemoryOS.Typography.micro())
+                            .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Unlock unlimited reflection refreshes in Pro")
+                }
+            }
         }
+    }
+
+    private var reflectionRefreshButtonEnabled: Bool {
+        !viewModel.isGenerating
+            && (isPro || (viewModel.reflectionRefreshRemainingToday ?? 0) > 0)
     }
 
     // MARK: - Content Router
@@ -212,7 +252,8 @@ struct ReflectionMemoryOS: View {
             ForEach(Array(displayInsights.enumerated()), id: \.element.id) { index, insight in
                 ReflectionInsightCard(
                     insight: insight,
-                    variant: cardVariant(for: index)
+                    variant: cardVariant(for: index),
+                    showBasedOnLabel: viewModel.totalCapturedThoughtCount >= 10
                 )
                 .opacity(cardsVisible ? 1 : 0)
                 .offset(y: cardsVisible ? 0 : 10)
@@ -244,6 +285,12 @@ struct ReflectionMemoryOS: View {
         deduplicated(Array(viewModel.insights.prefix(isPro ? 6 : 4)))
     }
 
+    /// Hide hero when total thoughts < 10 and copy would be the single-pattern emerging message.
+    private var shouldShowHeroCard: Bool {
+        guard viewModel.totalCapturedThoughtCount < 10 else { return true }
+        return displayInsights.count != 1
+    }
+
     private func deduplicated(_ insights: [MemoryInsight]) -> [MemoryInsight] {
         var seen: [String: MemoryInsight] = [:]
         for insight in insights {
@@ -270,7 +317,10 @@ struct ReflectionMemoryOS: View {
     private func accessibilityLabel(for insight: MemoryInsight) -> String {
         let type = labelForInsightType(insight.insightType)
         let count = insight.evidenceThoughtIds.count
-        return "\(type): \(insight.title). \(insight.summary). Based on \(count) thought\(count == 1 ? "" : "s")."
+        let evidenceSuffix = viewModel.totalCapturedThoughtCount >= 10
+            ? " Based on \(count) thought\(count == 1 ? "" : "s")."
+            : ""
+        return "\(type): \(insight.title). \(insight.summary).\(evidenceSuffix)"
     }
 
     private func labelForInsightType(_ type: MemoryInsightType) -> String {
@@ -418,6 +468,7 @@ enum ReflectionCardVariant {
 struct ReflectionInsightCard: View {
     let insight: MemoryInsight
     let variant: ReflectionCardVariant
+    var showBasedOnLabel: Bool = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: NeurolineMemoryOS.Spacing.md) {
@@ -453,7 +504,7 @@ struct ReflectionInsightCard: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             // Evidence
-            if !insight.evidenceThoughtIds.isEmpty {
+            if showBasedOnLabel, !insight.evidenceThoughtIds.isEmpty {
                 HStack(spacing: 5) {
                     Image(systemName: "link.circle.fill")
                         .font(.neurolineRounded(10, weight: .semibold))
@@ -780,37 +831,30 @@ private struct ReflectionErrorStateView: View {
 private struct ReflectionProCard: View {
     let onUpgrade: () -> Void
 
+    @State private var previewInsight: MemoryInsight?
+
     var body: some View {
         VStack(spacing: NeurolineMemoryOS.Spacing.lg) {
-            HStack(spacing: NeurolineMemoryOS.Spacing.md) {
-                ZStack {
-                    Circle()
-                        .fill(NeurolineMemoryOS.Colors.neuralViolet.opacity(0.09))
-                        .frame(width: 44, height: 44)
-                    Image(systemName: "sparkles")
-                        .font(.neurolineRounded(18, weight: .medium))
-                        .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet)
-                }
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Unlock deeper reflection")
-                        .font(NeurolineMemoryOS.Typography.bodyMedium())
-                        .foregroundStyle(NeurolineMemoryOS.Colors.textPrimary)
-                    Text("Longer patterns, connected threads, unlimited refreshes.")
-                        .font(NeurolineMemoryOS.Typography.caption())
-                        .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
-                        .lineSpacing(2)
-                }
-                Spacer()
+            if let previewInsight {
+                LockedReflectionPreviewCard(insight: previewInsight)
+            } else {
+                RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.xl, style: .continuous)
+                    .fill(NeurolineMemoryOS.Colors.surfaceElevated)
+                    .frame(height: 140)
+                    .overlay {
+                        ProgressView()
+                            .tint(NeurolineMemoryOS.Colors.neuralViolet)
+                    }
             }
 
-            VStack(spacing: 8) {
-                ProFeatureRow(icon: "calendar",  text: "Longer memory windows")
-                ProFeatureRow(icon: "arrow.clockwise", text: "Unlimited reflections")
-                ProFeatureRow(icon: "link",       text: "Deeper connected patterns")
+            VStack(alignment: .leading, spacing: NeurolineMemoryOS.Spacing.md) {
+                Text("See patterns across 3+ months")
+                Text("Unlimited reflections, refreshed daily")
+                Text("Ask your memory anything, anytime")
             }
-            .padding(NeurolineMemoryOS.Spacing.md)
-            .background(NeurolineMemoryOS.Colors.neuralViolet.opacity(0.05))
-            .clipShape(RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.lg, style: .continuous))
+            .font(NeurolineMemoryOS.Typography.body())
+            .foregroundStyle(NeurolineMemoryOS.Colors.textPrimary)
+            .frame(maxWidth: .infinity, alignment: .leading)
 
             Button(action: onUpgrade) {
                 Text("Upgrade to Pro")
@@ -835,23 +879,8 @@ private struct ReflectionProCard: View {
             }
         )
         .shadow(color: NeurolineMemoryOS.Colors.neuralViolet.opacity(0.08), radius: 14, x: 0, y: 4)
-    }
-}
-
-private struct ProFeatureRow: View {
-    let icon: String
-    let text: String
-
-    var body: some View {
-        HStack(spacing: NeurolineMemoryOS.Spacing.sm) {
-            Image(systemName: icon)
-                .font(.neurolineRounded(11, weight: .semibold))
-                .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet)
-                .frame(width: 18)
-            Text(text)
-                .font(NeurolineMemoryOS.Typography.caption())
-                .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
-            Spacer()
+        .task {
+            previewInsight = await ProUpsellPreviewProvider.loadPreviewInsight()
         }
     }
 }

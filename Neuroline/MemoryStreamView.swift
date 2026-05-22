@@ -87,6 +87,20 @@ struct MemoryStreamView: View {
                             value: headerAppeared
                         )
                         .transition(.opacity)
+
+                        if viewModel.totalThoughtCount < 10 {
+                            StreamThoughtProgressBar(
+                                currentCount: viewModel.totalThoughtCount,
+                                goalCount: 10
+                            )
+                            .padding(.horizontal, NeurolineMemoryOS.Spacing.lg)
+                            .padding(.bottom, NeurolineMemoryOS.Spacing.md)
+                            .opacity(headerAppeared ? 1 : 0)
+                            .animation(
+                                reduceMotion ? .none : .spring(response: 0.6, dampingFraction: 0.85).delay(0.10),
+                                value: headerAppeared
+                            )
+                        }
                     }
 
                     streamContent
@@ -186,6 +200,20 @@ struct MemoryStreamView: View {
             ForEach(groups) { group in
                 sectionView(for: group)
             }
+
+            if viewModel.totalThoughtCount < 10 {
+                StreamCaptureNudgeCard(
+                    onVoice: { CaptureNavigationStore.shared.open(.voice) },
+                    onWrite: { CaptureNavigationStore.shared.open(.write) }
+                )
+                .padding(.top, NeurolineMemoryOS.Spacing.lg)
+                .opacity(contentVisible ? 1 : 0)
+                .offset(y: contentVisible ? 0 : 10)
+                .animation(
+                    reduceMotion ? .none : .spring(response: 0.55, dampingFraction: 0.82).delay(0.12),
+                    value: contentVisible
+                )
+            }
         }
     }
 
@@ -270,41 +298,43 @@ struct MemoryStreamView: View {
     private func timeGroups(from thoughts: [Thought]) -> [TimeGroup] {
         let cal = Calendar.current
         let now = Date()
-        var today: [Thought] = []
-        var yesterday: [Thought] = []
+        guard
+            let thisWeekInterval = cal.dateInterval(of: .weekOfYear, for: now),
+            let lastWeekAnchor = cal.date(byAdding: .weekOfYear, value: -1, to: thisWeekInterval.start),
+            let lastWeekInterval = cal.dateInterval(of: .weekOfYear, for: lastWeekAnchor)
+        else {
+            return []
+        }
+
         var thisWeek: [Thought] = []
+        var lastWeek: [Thought] = []
         var monthBuckets: [String: [Thought]] = [:]
 
-        for t in thoughts {
-            if cal.isDateInToday(t.createdAt) {
-                today.append(t)
-            } else if cal.isDateInYesterday(t.createdAt) {
-                yesterday.append(t)
-            } else if let sevenAgo = cal.date(byAdding: .day, value: -7, to: now),
-                      t.createdAt > sevenAgo {
-                thisWeek.append(t)
+        for thought in thoughts {
+            let created = thought.createdAt
+            if created >= thisWeekInterval.start && created < thisWeekInterval.end {
+                thisWeek.append(thought)
+            } else if created >= lastWeekInterval.start && created < lastWeekInterval.end {
+                lastWeek.append(thought)
             } else {
-                let key = monthSortKey(t.createdAt)
-                monthBuckets[key, default: []].append(t)
+                let key = monthSortKey(created)
+                monthBuckets[key, default: []].append(thought)
             }
         }
 
         var groups: [TimeGroup] = []
-        if !today.isEmpty {
-            groups.append(TimeGroup(id: "today", label: "TODAY", thoughts: today))
-        }
-        if !yesterday.isEmpty {
-            groups.append(TimeGroup(id: "yesterday", label: "YESTERDAY", thoughts: yesterday))
-        }
         if !thisWeek.isEmpty {
-            groups.append(TimeGroup(id: "thisweek", label: "THIS WEEK", thoughts: thisWeek))
+            groups.append(TimeGroup(id: "this-week", label: "This Week", thoughts: thisWeek))
+        }
+        if !lastWeek.isEmpty {
+            groups.append(TimeGroup(id: "last-week", label: "Last Week", thoughts: lastWeek))
         }
         for key in monthBuckets.keys.sorted(by: >) {
-            if let rep = monthBuckets[key]?.first {
+            if let rep = monthBuckets[key]?.first, let bucket = monthBuckets[key] {
                 groups.append(TimeGroup(
                     id: key,
-                    label: monthLabel(for: rep.createdAt),
-                    thoughts: monthBuckets[key]!
+                    label: earlierInMonthLabel(for: rep.createdAt),
+                    thoughts: bucket
                 ))
             }
         }
@@ -312,18 +342,128 @@ struct MemoryStreamView: View {
     }
 
     private func monthSortKey(_ date: Date) -> String {
-        let f = DateFormatter()
-        f.dateFormat = "yyyy-MM"
-        return f.string(from: date)
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM"
+        return formatter.string(from: date)
     }
 
-    private func monthLabel(for date: Date) -> String {
-        let cal = Calendar.current
-        let f = DateFormatter()
-        f.dateFormat = cal.component(.year, from: date) == cal.component(.year, from: Date())
-            ? "MMMM"
-            : "MMMM yyyy"
-        return f.string(from: date).uppercased()
+    private func earlierInMonthLabel(for date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale.current
+        formatter.dateFormat = "MMMM"
+        return "Earlier in \(formatter.string(from: date))"
+    }
+}
+
+// MARK: - Thought progress (patterns unlock at 10)
+
+private struct StreamThoughtProgressBar: View {
+    let currentCount: Int
+    let goalCount: Int
+
+    @State private var fillProgress: CGFloat = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var clampedCount: Int {
+        min(max(currentCount, 0), goalCount)
+    }
+
+    private var targetFill: CGFloat {
+        guard goalCount > 0 else { return 0 }
+        return CGFloat(clampedCount) / CGFloat(goalCount)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("\(clampedCount) of \(goalCount) thoughts · patterns unlock at \(goalCount)")
+                .font(NeurolineMemoryOS.Typography.micro())
+                .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
+
+            GeometryReader { proxy in
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(NeurolineMemoryOS.Colors.borderSubtle.opacity(0.55))
+                    Capsule()
+                        .fill(
+                            LinearGradient(
+                                colors: [
+                                    NeurolineMemoryOS.Colors.neuralViolet.opacity(0.85),
+                                    NeurolineMemoryOS.Colors.memoryBlue.opacity(0.65)
+                                ],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                        )
+                        .frame(width: max(0, proxy.size.width * fillProgress))
+                }
+            }
+            .frame(height: 5)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(clampedCount) of \(goalCount) thoughts. Patterns unlock at \(goalCount).")
+        .onAppear {
+            guard !reduceMotion else {
+                fillProgress = targetFill
+                return
+            }
+            fillProgress = 0
+            withAnimation(.easeOut(duration: 0.65)) {
+                fillProgress = targetFill
+            }
+        }
+        .onChange(of: currentCount) { _, _ in
+            withAnimation(reduceMotion ? .none : .easeOut(duration: 0.35)) {
+                fillProgress = targetFill
+            }
+        }
+    }
+}
+
+// MARK: - Inline capture nudge
+
+private struct StreamCaptureNudgeCard: View {
+    let onVoice: () -> Void
+    let onWrite: () -> Void
+
+    var body: some View {
+        HStack(alignment: .center, spacing: NeurolineMemoryOS.Spacing.md) {
+            Text("What else is on your mind?")
+                .font(NeurolineMemoryOS.Typography.bodyMedium())
+                .foregroundStyle(NeurolineMemoryOS.Colors.textPrimary)
+
+            Spacer(minLength: 0)
+
+            HStack(spacing: NeurolineMemoryOS.Spacing.sm) {
+                nudgeActionButton(systemName: "mic.fill", label: "Voice capture", action: onVoice)
+                nudgeActionButton(systemName: "pencil", label: "Write thought", action: onWrite)
+            }
+        }
+        .padding(NeurolineMemoryOS.Spacing.lg)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.xl, style: .continuous)
+                .fill(NeurolineMemoryOS.Colors.surfaceElevated.opacity(0.55))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.xl, style: .continuous)
+                .strokeBorder(
+                    NeurolineMemoryOS.Colors.neuralViolet.opacity(0.28),
+                    style: StrokeStyle(lineWidth: 1.5, dash: [6, 5])
+                )
+        )
+    }
+
+    private func nudgeActionButton(systemName: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(.neurolineRounded(14, weight: .semibold))
+                .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet)
+                .frame(width: 36, height: 36)
+                .background(NeurolineMemoryOS.Colors.neuralViolet.opacity(0.10))
+                .clipShape(Circle())
+        }
+        .buttonStyle(MemoryButtonStyle())
+        .accessibilityLabel(label)
     }
 }
 
@@ -463,9 +603,8 @@ private struct StreamSectionHeader: View {
     var body: some View {
         HStack(spacing: 8) {
             Text(label)
-                .font(NeurolineMemoryOS.Typography.micro())
-                .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
-                .kerning(1.2)
+                .font(NeurolineMemoryOS.Typography.bodyMedium())
+                .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
 
             if count > 0 {
                 Text("·")

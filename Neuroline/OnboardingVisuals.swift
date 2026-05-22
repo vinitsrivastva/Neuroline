@@ -962,3 +962,120 @@ struct NotificationReminderVisual: View {
         ringRotation = 0
     }
 }
+
+// ─────────────────────────────────────────────────────────────────
+// MARK: Welcome Setup Visual (post-notification, pre-paywall)
+// ─────────────────────────────────────────────────────────────────
+
+struct WelcomeSetupOrbVisual: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    @State private var orbScale: CGFloat = 1.0
+    @State private var glowOpacity: Double = 0.55
+    @State private var ring1Scale: CGFloat = 1.0
+    @State private var ring2Scale: CGFloat = 1.0
+    @State private var ring1Opacity: Double = 0.45
+    @State private var ring2Opacity: Double = 0.28
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .fill(
+                    RadialGradient(
+                        colors: [
+                            NeurolineMemoryOS.Colors.cognitiveGlow.opacity(glowOpacity * 0.22),
+                            NeurolineMemoryOS.Colors.neuralViolet.opacity(glowOpacity * 0.10),
+                            .clear
+                        ],
+                        center: .center,
+                        startRadius: 0,
+                        endRadius: 150
+                    )
+                )
+                .frame(width: 300, height: 300)
+                .blur(radius: 26)
+                .scaleEffect(orbScale)
+
+            welcomeRing(scale: ring2Scale, opacity: ring2Opacity, diameter: 220)
+            welcomeRing(scale: ring1Scale, opacity: ring1Opacity, diameter: 176)
+
+            ZStack {
+                Circle()
+                    .fill(
+                        LinearGradient(
+                            colors: [
+                                NeurolineMemoryOS.Colors.neuralViolet,
+                                NeurolineMemoryOS.Colors.cognitiveGlow.opacity(0.9),
+                                NeurolineMemoryOS.Colors.memoryBlue.opacity(0.78)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                    .frame(width: 132, height: 132)
+                    .shadow(
+                        color: NeurolineMemoryOS.Colors.neuralViolet.opacity(0.48),
+                        radius: 24,
+                        x: 0,
+                        y: 8
+                    )
+
+                Ellipse()
+                    .fill(
+                        LinearGradient(
+                            colors: [.white.opacity(0.42), .white.opacity(0.05), .clear],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                    .frame(width: 72, height: 44)
+                    .offset(x: -18, y: -20)
+                    .blendMode(.plusLighter)
+
+                Image(systemName: "sparkles")
+                    .font(.system(size: 40, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.95))
+                    .symbolRenderingMode(.hierarchical)
+            }
+            .scaleEffect(orbScale)
+        }
+        .frame(height: 250)
+        .onAppear { startAnimations() }
+        .onDisappear { stopAnimations() }
+    }
+
+    private func welcomeRing(scale: CGFloat, opacity: Double, diameter: CGFloat) -> some View {
+        Circle()
+            .strokeBorder(
+                NeurolineMemoryOS.Colors.neuralViolet.opacity(opacity),
+                lineWidth: 1.5
+            )
+            .frame(width: diameter, height: diameter)
+            .scaleEffect(scale)
+    }
+
+    private func startAnimations() {
+        guard !reduceMotion else { return }
+        withAnimation(.easeInOut(duration: 2.6).repeatForever(autoreverses: true)) {
+            orbScale = 1.05
+            glowOpacity = 0.9
+        }
+        withAnimation(.easeOut(duration: 2.4).repeatForever(autoreverses: false)) {
+            ring1Scale = 1.14
+            ring1Opacity = 0.08
+        }
+        withAnimation(.easeOut(duration: 2.4).repeatForever(autoreverses: false).delay(0.55)) {
+            ring2Scale = 1.2
+            ring2Opacity = 0.05
+        }
+    }
+
+    private func stopAnimations() {
+        orbScale = 1.0
+        glowOpacity = 0.55
+        ring1Scale = 1.0
+        ring2Scale = 1.0
+        ring1Opacity = 0.45
+        ring2Opacity = 0.28
+    }
+}

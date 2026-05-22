@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // MARK: - Onboarding View
 // 5-screen premium experience shown on first launch only.
@@ -8,10 +9,16 @@ struct OnboardingView: View {
     let onFinish: () -> Void
 
     @StateObject private var appearanceManager = AppearanceManager.shared
+    @ObservedObject private var rc = RemoteConfigService.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var currentPage = 0
     @State private var activeLegalDocument: LegalDocumentType?
     @State private var showNotificationPermission = false
+    @State private var showWelcomeSetup = false
+    @State private var showMemorySeedQuestionnaire = false
+    @State private var showMemorySeedImport = false
+    @State private var showFirstReflection = false
+    @State private var firstReflectionContent: MemorySeedFirstReflectionContent?
 
     private let totalPages = 5
 
@@ -29,9 +36,70 @@ struct OnboardingView: View {
 
     var body: some View {
         Group {
-            if showNotificationPermission {
+            if showFirstReflection, let content = firstReflectionContent {
+                MemorySeedFirstReflectionOnboardingView(
+                    content: content,
+                    onEnter: { finishOnboarding(withSuccess: true) },
+                    onCaptureNow: {
+                        UserDefaults.standard.set(true, forKey: OnboardingStateStore.openCaptureOnLaunchKey)
+                        finishOnboarding(withSuccess: true)
+                    },
+                    onEnableDailyReminder: {
+                        Task {
+                            let manager = NotificationManager.shared
+                            manager.setDailyThoughtReminderEnabled(true)
+                            await manager.scheduleDailyReminder(
+                                hour: manager.dailyThoughtReminderHour,
+                                minute: manager.dailyThoughtReminderMinute
+                            )
+                            await MainActor.run {
+                                MemoryToastCenter.shared.showSuccess("Daily reminder enabled")
+                            }
+                        }
+                    },
+                    onShareApp: { shareNeuroline() }
+                )
+                .transition(.opacity)
+            } else if showMemorySeedImport {
+                MemorySeedImportOnboardingView(
+                    onContinue: { finishOnboarding(withSuccess: true) },
+                    onSkip: { advanceToFirstReflection() }
+                )
+                .transition(.opacity)
+            } else if showMemorySeedQuestionnaire {
+                MemorySeedQuestionnaireView(
+                    onComplete: {
+                        UserDefaults.standard.set(false, forKey: OnboardingStateStore.skippedMemorySeedSetupKey)
+                        advanceToImportOrFinish()
+                    },
+                    onBackToWelcome: {
+                        withAnimation(reduceMotion ? .none : NeurolineMemoryOS.Motion.springGentle) {
+                            showMemorySeedQuestionnaire = false
+                            showWelcomeSetup = true
+                        }
+                    }
+                )
+                .transition(.opacity)
+            } else if showWelcomeSetup {
+                WelcomeSetupOnboardingView(
+                    onBegin: {
+                        UserDefaults.standard.set(false, forKey: OnboardingStateStore.skippedMemorySeedSetupKey)
+                        withAnimation(reduceMotion ? .none : NeurolineMemoryOS.Motion.springGentle) {
+                            showWelcomeSetup = false
+                            showMemorySeedQuestionnaire = true
+                        }
+                    },
+                    onSkipSetup: {
+                        UserDefaults.standard.set(true, forKey: OnboardingStateStore.skippedMemorySeedSetupKey)
+                        finishOnboarding(withSuccess: false)
+                    }
+                )
+                .transition(.opacity)
+            } else if showNotificationPermission {
                 NotificationPermissionOnboardingView {
-                    finishOnboarding(withSuccess: true)
+                    withAnimation(reduceMotion ? .none : NeurolineMemoryOS.Motion.springGentle) {
+                        showWelcomeSetup = true
+                    }
                 }
                 .transition(.opacity)
             } else {
@@ -158,6 +226,46 @@ struct OnboardingView: View {
     private func skipOnboarding() {
         NotificationManager.shared.markNotificationsOnboardingSeen()
         finishOnboarding(withSuccess: false)
+    }
+
+    private func advanceToImportOrFinish() {
+        let cfg = rc.config
+        if cfg.featureImportEnabled && !cfg.killImportProcessing {
+            withAnimation(reduceMotion ? .none : NeurolineMemoryOS.Motion.springGentle) {
+                showMemorySeedQuestionnaire = false
+                showMemorySeedImport = true
+            }
+        } else {
+            advanceToFirstReflection()
+        }
+    }
+
+    private func advanceToFirstReflection() {
+        let answers = MemorySeedAnswersStore.load()
+        guard !answers.isEmpty else {
+            finishOnboarding(withSuccess: true)
+            return
+        }
+        firstReflectionContent = MemorySeedFirstReflectionGenerator.generate(from: answers)
+        withAnimation(reduceMotion ? .none : NeurolineMemoryOS.Motion.springGentle) {
+            showMemorySeedImport = false
+            showMemorySeedQuestionnaire = false
+            showFirstReflection = true
+        }
+    }
+
+    private func shareNeuroline() {
+        let message = "Neuroline — a private memory layer for your thoughts. Everything stays on your iPhone."
+        let controller = UIActivityViewController(activityItems: [message], applicationActivities: nil)
+        guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
+              let root = scene.windows.first(where: \.isKeyWindow)?.rootViewController else {
+            return
+        }
+        var presenter = root
+        while let presented = presenter.presentedViewController {
+            presenter = presented
+        }
+        presenter.present(controller, animated: true)
     }
 
     private func finishOnboarding(withSuccess: Bool) {
@@ -366,7 +474,9 @@ struct OnboardingButton: View {
 extension OnboardingView {
     static func resetOnboarding() {
         UserDefaults.standard.set(false, forKey: OnboardingStateStore.key)
+        UserDefaults.standard.set(false, forKey: OnboardingStateStore.skippedMemorySeedSetupKey)
         UserDefaults.standard.set(false, forKey: NotificationOnboardingStore.notificationsOnboardingSeen)
+        MemorySeedAnswersStore.clear()
         print("🔄 Onboarding reset — will show on next launch")
     }
 }

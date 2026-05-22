@@ -95,6 +95,34 @@ enum NeurolineDatabaseMigrator {
             }
         }
 
+        migrator.registerMigration("cleanup_demo_thought_content_v1") { db in
+            let replacements: [(match: String, content: String)] = [
+                ("hey, how are you", "Need to think through the product roadmap"),
+                ("hey how are you", "Need to think through the product roadmap"),
+                ("how are you", "Feeling scattered today, too many open loops"),
+                ("how are you?", "Feeling scattered today, too many open loops"),
+                ("hey, how are you?", "Need to think through the product roadmap")
+            ]
+
+            for item in replacements {
+                try db.execute(
+                    sql: """
+                    UPDATE thoughts
+                    SET content = ?, updated_at = CAST(strftime('%s','now') AS INTEGER) * 1000
+                    WHERE lower(trim(content)) = ?
+                    """,
+                    arguments: [item.content, item.match]
+                )
+            }
+
+            try db.execute(
+                sql: """
+                DELETE FROM thoughts
+                WHERE lower(trim(content)) IN ('hi', 'hello', 'hey')
+                """
+            )
+        }
+
         return migrator
     }
 }

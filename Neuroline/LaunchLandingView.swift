@@ -119,6 +119,10 @@ struct AppLaunchRootView: View {
         withAnimation(.easeInOut(duration: 0.35)) {
             planSelectionDone = true
         }
+        if UserDefaults.standard.bool(forKey: OnboardingStateStore.openCaptureOnLaunchKey) {
+            UserDefaults.standard.set(false, forKey: OnboardingStateStore.openCaptureOnLaunchKey)
+            CaptureNavigationStore.shared.open(.voice)
+        }
     }
 
 }

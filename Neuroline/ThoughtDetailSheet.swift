@@ -62,9 +62,9 @@ struct ThoughtDetailSheet: View {
 
                             attachmentPreview(for: viewModel.thought)
 
-                            Text(ThoughtDateFormatter.relativeString(for: viewModel.thought.createdAt))
+                            Text(thoughtTimestampText(for: viewModel.thought))
                                 .font(.neurolineRounded(11, weight: .medium))
-                                .foregroundStyle(NeurolineTheme.Colors.adaptiveTextMuted)
+                                .foregroundStyle(thoughtTimestampColor(for: viewModel.thought))
                         }
                     }
                 }
@@ -333,6 +333,18 @@ struct ThoughtDetailSheet: View {
         case .decision: return "Decision"
         case .intention: return "Intention"
         }
+    }
+
+    private func thoughtTimestampText(for thought: Thought) -> String {
+        ThoughtScheduleFormatter.capsuleTimestamp(for: thought).text
+    }
+
+    private func thoughtTimestampColor(for thought: Thought) -> Color {
+        let display = ThoughtScheduleFormatter.capsuleTimestamp(for: thought)
+        if display.isOverdue {
+            return Color(red: 0.78, green: 0.36, blue: 0.36)
+        }
+        return NeurolineTheme.Colors.adaptiveTextMuted
     }
 
     private func detailRow(label: String, value: String) -> some View {

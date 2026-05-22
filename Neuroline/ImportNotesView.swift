@@ -141,7 +141,7 @@ struct ImportNotesView: View {
                     )
                 }
                 .sheet(item: $instructionDestination) { destination in
-                    ImportDestinationInstructionsSheet(destination: destination)
+                    ImportDestinationInstructionsSheet(destination: destination, onDone: nil)
                 }
             }
         }
@@ -398,48 +398,6 @@ struct ImportNotesView: View {
 
 // MARK: - Import destinations (open app → Share → Neuroline)
 
-private struct ImportDestination: Identifiable {
-    let id: String
-    let title: String
-    let systemImage: String
-    let shareSteps: [String]
-    let openURL: URL?
-
-    static let builtIn: [ImportDestination] = [
-        ImportDestination(
-            id: "notes",
-            title: "Apple Notes",
-            systemImage: "note.text",
-            shareSteps: [
-                "Open the note you want to bring in.",
-                "Tap Share (square with arrow).",
-                "Choose Neuroline from the share sheet."
-            ],
-            openURL: URL(string: "mobilenotes://")
-        ),
-        ImportDestination(
-            id: "safari",
-            title: "Safari & links",
-            systemImage: "safari",
-            shareSteps: [
-                "Open a page or highlight text.",
-                "Tap Share, then Neuroline."
-            ],
-            openURL: nil
-        ),
-        ImportDestination(
-            id: "messages",
-            title: "Messages & chats",
-            systemImage: "message",
-            shareSteps: [
-                "Long-press a message or select text.",
-                "Tap Share, then Neuroline."
-            ],
-            openURL: nil
-        )
-    ]
-}
-
 private struct ImportDestinationRow: View {
     let destination: ImportDestination
     let action: () -> Void
@@ -477,75 +435,5 @@ private struct ImportDestinationRow: View {
             .clipShape(RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.lg, style: .continuous))
         }
         .buttonStyle(MemoryButtonStyle())
-    }
-}
-
-private struct ImportDestinationInstructionsSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    let destination: ImportDestination
-
-    var body: some View {
-        NavigationStack {
-            ZStack {
-                FluidicMemoryBackground()
-                ScrollView {
-                    VStack(alignment: .leading, spacing: NeurolineMemoryOS.Spacing.lg) {
-                        HStack(spacing: NeurolineMemoryOS.Spacing.md) {
-                            Image(systemName: destination.systemImage)
-                                .font(.neurolineRounded(28, weight: .medium))
-                                .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet)
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text("Import from \(destination.title)")
-                                    .font(NeurolineMemoryOS.Typography.sectionTitle())
-                                    .foregroundStyle(NeurolineMemoryOS.Colors.textPrimary)
-                                Text("Use the iOS Share menu — your content stays private on this device.")
-                                    .font(NeurolineMemoryOS.Typography.caption())
-                                    .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
-                            }
-                        }
-
-                        VStack(alignment: .leading, spacing: NeurolineMemoryOS.Spacing.md) {
-                            ForEach(Array(destination.shareSteps.enumerated()), id: \.offset) { index, step in
-                                HStack(alignment: .top, spacing: NeurolineMemoryOS.Spacing.sm) {
-                                    Text("\(index + 1)")
-                                        .font(.neurolineRounded(12, weight: .bold))
-                                        .foregroundStyle(.white)
-                                        .frame(width: 24, height: 24)
-                                        .background(Circle().fill(NeurolineMemoryOS.Colors.neuralViolet))
-                                    Text(step)
-                                        .font(NeurolineMemoryOS.Typography.body())
-                                        .foregroundStyle(NeurolineMemoryOS.Colors.textPrimary)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                }
-                            }
-                        }
-                        .padding(NeurolineMemoryOS.Spacing.lg)
-                        .background(NeurolineMemoryOS.Colors.surfaceElevated)
-                        .clipShape(RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.lg, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.lg, style: .continuous)
-                                .strokeBorder(NeurolineMemoryOS.Colors.border, lineWidth: 1)
-                        )
-
-                        Text("After you share, Neuroline opens a review screen so you can save to your timeline.")
-                            .font(NeurolineMemoryOS.Typography.caption())
-                            .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
-                    }
-                    .padding(NeurolineMemoryOS.Spacing.xl)
-                }
-            }
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done", role: .cancel) {
-                        dismiss()
-                    }
-                    .buttonStyle(.borderless)
-                }
-            }
-            .toolbarBackground(.automatic, for: .navigationBar)
-        }
-        .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
     }
 }

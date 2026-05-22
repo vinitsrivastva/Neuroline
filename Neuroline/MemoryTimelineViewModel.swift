@@ -10,6 +10,7 @@ final class MemoryTimelineViewModel: ObservableObject {
     @Published var isLoading: Bool = false
     @Published var errorMessage: String?
     @Published var linkedCounts: [String: Int] = [:]
+    @Published var totalThoughtCount: Int = 0
 
     private let thoughtRepository: ThoughtRepository
     private let memoryLinkRepository: MemoryLinkRepository
@@ -35,10 +36,12 @@ final class MemoryTimelineViewModel: ObservableObject {
 
         do {
             recentThoughts = try await thoughtRepository.fetchRecentThoughts(limit: limit)
+            totalThoughtCount = try await thoughtRepository.countThoughts()
             await refreshLinkedCounts(for: recentThoughts)
             errorMessage = nil
         } catch {
             recentThoughts = []
+            totalThoughtCount = 0
             errorMessage = "I couldn't search your local thoughts. Please try again."
         }
     }

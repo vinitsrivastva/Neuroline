@@ -3,6 +3,7 @@ import SwiftUI
 struct NeurolineMobileAppView: View {
     @State private var selectedPage: MainScreen = .capture
     @ObservedObject private var notificationRouting = NotificationRoutingStore.shared
+    @ObservedObject private var captureNavigation = CaptureNavigationStore.shared
     @AppStorage("neuroline.isPro") private var isPro = false
     @State private var showNotificationPreview = false
 
@@ -41,8 +42,21 @@ struct NeurolineMobileAppView: View {
 
         tabContainer
             .animation(.timingCurve(0.16, 1, 0.3, 1, duration: NeurolineTheme.Motion.slow), value: selectedPage)
-            .onAppear { reportCrashlyticsScreen(selectedPage) }
+            .onAppear {
+                reportCrashlyticsScreen(selectedPage)
+                if UserDefaults.standard.bool(forKey: OnboardingStateStore.openCaptureOnLaunchKey) {
+                    UserDefaults.standard.set(false, forKey: OnboardingStateStore.openCaptureOnLaunchKey)
+                    selectedPage = .capture
+                    CaptureNavigationStore.shared.open(.voice)
+                }
+            }
             .onChange(of: selectedPage) { _, new in reportCrashlyticsScreen(new) }
+            .onChange(of: captureNavigation.pendingIntent) { _, intent in
+                guard intent != nil else { return }
+                withAnimation(.timingCurve(0.16, 1, 0.3, 1, duration: NeurolineTheme.Motion.pager)) {
+                    selectedPage = .capture
+                }
+            }
             .onChange(of: notificationRouting.pendingIntent) { _, intent in
                 guard let intent else { return }
                 switch intent {

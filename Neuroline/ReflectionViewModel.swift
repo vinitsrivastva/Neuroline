@@ -10,6 +10,9 @@ final class ReflectionViewModel: ObservableObject {
     @Published var isGenerating: Bool = false
     @Published var errorMessage: String?
     @Published var hasEnoughData: Bool = true
+    @Published private(set) var totalCapturedThoughtCount: Int = 0
+    /// `nil` for Pro (no counter). Free tier: refreshes remaining today.
+    @Published private(set) var reflectionRefreshRemainingToday: Int? = nil
 
     private let memoryInsightRepository: MemoryInsightRepository
     private let reflectionInsightEngine: ReflectionInsightEngine
@@ -36,6 +39,7 @@ final class ReflectionViewModel: ObservableObject {
         isLoading = true
         defer { isLoading = false }
         do {
+            totalCapturedThoughtCount = try await thoughtRepository.countThoughts()
             let recentThoughts = try await thoughtRepository.fetchRecentThoughts(limit: 50)
             hasEnoughData = recentThoughts.count >= 3
             guard hasEnoughData else {
@@ -71,22 +75,22 @@ final class ReflectionViewModel: ObservableObject {
             print("🪞 Rendering dynamic insights count: \(insights.count)")
             #endif
             errorMessage = nil
+            syncReflectionRefreshQuota()
         } catch {
             insights = []
             pendingMemoryBuild = nil
             errorMessage = "I couldn’t prepare reflections right now."
             CrashReportingService.shared.recordNonFatal(error, context: ["feature": "reflection", "stage": "load"])
+            syncReflectionRefreshQuota()
         }
     }
 
     func refreshInsights() async {
         if isGenerating { return }
 
-        let rc = RemoteConfigService.shared.config
-        if reflectionQuotaEnforced,
-           ReflectionWeeklyRefreshLimiter.remaining(limit: rc.freeReflectionPerWeek) <= 0 {
-            errorMessage = "You’ve reached your reflection refreshes for this week."
-            CrashReportingService.shared.log("reflection_refresh_blocked_week_quota")
+        let isPro = UserDefaults.standard.bool(forKey: "neuroline.isPro")
+        guard ReflectionDailyRefreshLimiter.canRefresh(isPro: isPro) else {
+            syncReflectionRefreshQuota()
             return
         }
 
@@ -97,12 +101,14 @@ final class ReflectionViewModel: ObservableObject {
         isGenerating = true
         defer { isGenerating = false }
         do {
+            totalCapturedThoughtCount = try await thoughtRepository.countThoughts()
             let recentThoughts = try await thoughtRepository.fetchRecentThoughts(limit: 50)
             hasEnoughData = recentThoughts.count >= 3
             guard hasEnoughData else {
                 insights = []
                 pendingMemoryBuild = nil
                 errorMessage = nil
+                syncReflectionRefreshQuota()
                 #if DEBUG
                 print("🪞 Reflection refresh skipped. not enough thoughts=\(recentThoughts.count)")
                 #endif
@@ -125,23 +131,18 @@ final class ReflectionViewModel: ObservableObject {
             print("[Reflection] visiblePendingCardCount=\(pendingMemoryBuild != nil ? 1 : 0)")
             #endif
             errorMessage = nil
-
-            let limits = RemoteConfigService.shared.config
-            if reflectionQuotaEnforced {
-                ReflectionWeeklyRefreshLimiter.recordSuccessfulRefresh(limit: limits.freeReflectionPerWeek)
-            }
+            ReflectionDailyRefreshLimiter.recordSuccessfulRefresh(isPro: isPro)
+            syncReflectionRefreshQuota()
         } catch {
             errorMessage = userMessage(for: error)
             CrashReportingService.shared.recordNonFatal(error, context: ["feature": "reflection", "stage": "refresh"])
+            syncReflectionRefreshQuota()
         }
     }
 
-    /// Free-tier weekly refresh cap (explicit refresh only — initial load unaffected).
-    private var reflectionQuotaEnforced: Bool {
-        let pro = UserDefaults.standard.bool(forKey: "neuroline.isPro")
-        let cfg = RemoteConfigService.shared.config
-        return PlanLimitsProvider.shouldEnforceFreeStarterLimits(isPro: pro, config: cfg)
-            && cfg.freeReflectionPerWeek > 0
+    func syncReflectionRefreshQuota() {
+        let isPro = UserDefaults.standard.bool(forKey: "neuroline.isPro")
+        reflectionRefreshRemainingToday = ReflectionDailyRefreshLimiter.remaining(isPro: isPro)
     }
 
     private func insightsAreStale(_ insights: [MemoryInsight]) -> Bool {

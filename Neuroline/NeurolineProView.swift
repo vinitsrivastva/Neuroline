@@ -91,6 +91,7 @@ struct NeurolineProView: View {
     @State private var proGlowOpacity: Double = 0.45
     @State private var onboardingSelection: OnboardingPlanSelection = .pro
     @State private var activeLegalDocument: LegalDocumentType?
+    @State private var upsellPreviewInsight: MemoryInsight?
     @Namespace private var billingNS
 
     private enum OnboardingPlanSelection { case free, pro }
@@ -119,6 +120,9 @@ struct NeurolineProView: View {
         .preferredColorScheme(appearanceManager.currentMode.colorScheme)
         .onAppear {
             vm.loadProductsAndCustomerInfo()
+            if mode == .inAppUpgrade {
+                Task { upsellPreviewInsight = await ProUpsellPreviewProvider.loadPreviewInsight() }
+            }
 
             if mode == .onboardingChoice, !remoteConfig.config.freeStarterEnabled {
                 onboardingSelection = .pro
@@ -255,32 +259,42 @@ struct NeurolineProView: View {
         .accessibilityLabel("Choose your memory space. Start free, upgrade when Neuroline becomes part of how you think.")
     }
 
+    @ViewBuilder
     private var upgradeHero: some View {
-        VStack(spacing: NeurolineMemoryOS.Spacing.sm) {
-            Text(upgradeSource.eyebrow)
-                .font(.neurolineRounded(11, weight: .semibold))
-                .kerning(1.5)
-                .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet.opacity(0.82))
+        if let insight = upsellPreviewInsight {
+            ProUpsellHeroSection(
+                insight: insight,
+                appeared: appeared,
+                reduceMotion: reduceMotion
+            )
+        } else {
+            upgradeHeroPlaceholder
+        }
+    }
 
-            Text(upgradeSource.title)
-                .font(.custom("Manrope-Bold", size: 26))
-                .foregroundStyle(NeurolineMemoryOS.Colors.textPrimary)
-                .multilineTextAlignment(.center)
+    private var upgradeHeroPlaceholder: some View {
+        VStack(spacing: NeurolineMemoryOS.Spacing.lg) {
+            RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.xl, style: .continuous)
+                .fill(NeurolineMemoryOS.Colors.surfaceElevated)
+                .frame(height: 160)
+                .overlay {
+                    ProgressView()
+                        .tint(NeurolineMemoryOS.Colors.neuralViolet)
+                }
 
-            Text(upgradeSource.contextualSubtitle(config: remoteConfig.config))
-                .font(NeurolineMemoryOS.Typography.body())
-                .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
-                .multilineTextAlignment(.center)
-                .lineSpacing(3)
-                .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: NeurolineMemoryOS.Spacing.md) {
+                Text("See patterns across 3+ months")
+                Text("Unlimited reflections, refreshed daily")
+                Text("Ask your memory anything, anytime")
+            }
+            .font(NeurolineMemoryOS.Typography.body())
+            .foregroundStyle(NeurolineMemoryOS.Colors.textPrimary)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.top, NeurolineMemoryOS.Spacing.md)
-        .padding(.bottom, NeurolineMemoryOS.Spacing.xl)
+        .padding(.bottom, NeurolineMemoryOS.Spacing.lg)
         .opacity(appeared ? 1 : 0)
-        .offset(y: appeared ? 0 : 16)
-        .animation(reduceMotion ? .none : .spring(response: 0.68, dampingFraction: 0.84), value: appeared)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(upgradeSource.title). \(upgradeSource.contextualSubtitle(config: remoteConfig.config))")
+        .animation(reduceMotion ? .none : .easeInOut(duration: 0.3), value: appeared)
     }
 
     // MARK: - Main Content (mode-branching)

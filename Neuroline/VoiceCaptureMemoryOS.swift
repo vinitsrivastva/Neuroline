@@ -8,6 +8,7 @@ struct VoiceCaptureMemoryOS: View {
     @StateObject private var viewModel: VoiceCaptureViewModel
     @StateObject private var appearanceManager = AppearanceManager.shared
     @ObservedObject private var rc = RemoteConfigService.shared
+    @ObservedObject private var captureNavigation = CaptureNavigationStore.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var showImportSheet = false
@@ -96,6 +97,10 @@ struct VoiceCaptureMemoryOS: View {
         .onChange(of: viewModel.showUpgradePaywall) { _, show in
             if show { showProUpgrade = true }
         }
+        .onAppear { handleCaptureNavigationIntent() }
+        .onChange(of: captureNavigation.pendingIntent) { _, _ in
+            handleCaptureNavigationIntent()
+        }
         .sheet(isPresented: $showProUpgrade) {
             NeurolineProView(
                 onDismiss: {
@@ -106,6 +111,19 @@ struct VoiceCaptureMemoryOS: View {
                 upgradeSource: .thoughtLimit
             )
         }
+    }
+
+    private func handleCaptureNavigationIntent() {
+        guard let intent = captureNavigation.pendingIntent else { return }
+        switch intent {
+        case .voice:
+            if case .recording = viewModel.state { break }
+            else if case .transcribing = viewModel.state { break }
+            else { viewModel.recordAgain() }
+        case .write:
+            viewModel.typeInstead()
+        }
+        captureNavigation.clear()
     }
 
     // MARK: - Header
