@@ -95,6 +95,55 @@ enum NeurolineDatabaseMigrator {
             }
         }
 
+        migrator.registerMigration("add_feynman_reflection_tables") { db in
+            try db.create(table: "feynman_question_sets") { table in
+                table.column("id", .text).primaryKey()
+                table.column("insight_id", .text).notNull().unique()
+                table.column("questions_json", .text).notNull()
+                table.column("provider_name", .text).notNull()
+                table.column("created_at", .integer).notNull()
+            }
+
+            try db.create(table: "feynman_answers") { table in
+                table.column("id", .text).primaryKey()
+                table.column("insight_id", .text).notNull()
+                table.column("question_text", .text).notNull()
+                table.column("answer_thought_id", .text).notNull()
+                    .references("thoughts", onDelete: .cascade)
+                table.column("created_at", .integer).notNull()
+            }
+
+            try db.create(
+                index: "idx_feynman_answers_insight_id",
+                on: "feynman_answers",
+                columns: ["insight_id"]
+            )
+            try db.create(
+                index: "idx_feynman_answers_insight_question_unique",
+                on: "feynman_answers",
+                columns: ["insight_id", "question_text"],
+                unique: true
+            )
+        }
+
+        migrator.registerMigration("add_detected_intentions_table") { db in
+            try db.create(table: "detected_intentions") { table in
+                table.column("id", .text).primaryKey()
+                table.column("original_memory_id", .text).notNull().unique()
+                    .references("thoughts", onDelete: .cascade)
+                table.column("intention_text", .text).notNull()
+                table.column("created_at", .integer).notNull()
+                table.column("suggested_follow_up_date", .integer).notNull()
+                table.column("status", .text).notNull()
+            }
+
+            try db.create(
+                index: "idx_detected_intentions_status_follow_up",
+                on: "detected_intentions",
+                columns: ["status", "suggested_follow_up_date"]
+            )
+        }
+
         migrator.registerMigration("cleanup_demo_thought_content_v1") { db in
             let replacements: [(match: String, content: String)] = [
                 ("hey, how are you", "Need to think through the product roadmap"),

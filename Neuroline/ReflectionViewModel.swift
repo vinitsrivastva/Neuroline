@@ -14,20 +14,29 @@ final class ReflectionViewModel: ObservableObject {
     /// `nil` for Pro (no counter). Free tier: refreshes remaining today.
     @Published private(set) var reflectionRefreshRemainingToday: Int? = nil
 
+    @Published var feynmanQuestionsByInsightId: [String: [FeynmanQuestion]] = [:]
+    @Published var feynmanAnswersByInsightId: [String: [FeynmanAnswerRecord]] = [:]
+    @Published var feynmanAnswerTextsByInsightId: [String: [String: String]] = [:]
+    @Published var feynmanLoadingInsightIds: Set<String> = []
+    @Published var feynmanErrorByInsightId: [String: String] = [:]
+
     private let memoryInsightRepository: MemoryInsightRepository
     private let reflectionInsightEngine: ReflectionInsightEngine
     private let thoughtRepository: ThoughtRepository
+    private let feynmanReflectionService: FeynmanReflectionService
     private let maxInsightCacheAge: TimeInterval = 12 * 60 * 60
     private let insightGenerationTimeoutNanoseconds: UInt64 = 20_000_000_000
 
     init(
         memoryInsightRepository: MemoryInsightRepository = AppServices.shared.memoryInsightRepository,
         reflectionInsightEngine: ReflectionInsightEngine = AppServices.shared.reflectionInsightEngine,
-        thoughtRepository: ThoughtRepository = AppServices.shared.thoughtRepository
+        thoughtRepository: ThoughtRepository = AppServices.shared.thoughtRepository,
+        feynmanReflectionService: FeynmanReflectionService = AppServices.shared.feynmanReflectionService
     ) {
         self.memoryInsightRepository = memoryInsightRepository
         self.reflectionInsightEngine = reflectionInsightEngine
         self.thoughtRepository = thoughtRepository
+        self.feynmanReflectionService = feynmanReflectionService
     }
 
     func loadInsights() async {
@@ -76,6 +85,7 @@ final class ReflectionViewModel: ObservableObject {
             #endif
             errorMessage = nil
             syncReflectionRefreshQuota()
+            prefetchFeynmanQuestions()
         } catch {
             insights = []
             pendingMemoryBuild = nil
@@ -133,6 +143,7 @@ final class ReflectionViewModel: ObservableObject {
             errorMessage = nil
             ReflectionDailyRefreshLimiter.recordSuccessfulRefresh(isPro: isPro)
             syncReflectionRefreshQuota()
+            prefetchFeynmanQuestions()
         } catch {
             errorMessage = userMessage(for: error)
             CrashReportingService.shared.recordNonFatal(error, context: ["feature": "reflection", "stage": "refresh"])
@@ -143,6 +154,74 @@ final class ReflectionViewModel: ObservableObject {
     func syncReflectionRefreshQuota() {
         let isPro = UserDefaults.standard.bool(forKey: "neuroline.isPro")
         reflectionRefreshRemainingToday = ReflectionDailyRefreshLimiter.remaining(isPro: isPro)
+    }
+
+    func loadFeynmanQuestions(for insight: MemoryInsight) async {
+        let insightId = insight.id
+        if feynmanLoadingInsightIds.contains(insightId) { return }
+        if feynmanQuestionsByInsightId[insightId] != nil { return }
+
+        feynmanLoadingInsightIds.insert(insightId)
+        feynmanErrorByInsightId[insightId] = nil
+        defer { feynmanLoadingInsightIds.remove(insightId) }
+
+        do {
+            async let questionsTask = feynmanReflectionService.loadQuestions(for: insight)
+            async let answersTask = feynmanReflectionService.loadAnswers(for: insightId)
+            async let answerTextsTask = feynmanReflectionService.answerTexts(for: insightId)
+            let questions = try await questionsTask
+            let answers = try await answersTask
+            let answerTexts = try await answerTextsTask
+            feynmanQuestionsByInsightId[insightId] = questions
+            feynmanAnswersByInsightId[insightId] = answers
+            feynmanAnswerTextsByInsightId[insightId] = answerTexts
+        } catch {
+            feynmanErrorByInsightId[insightId] = "Couldn't load follow-up questions."
+            CrashReportingService.shared.recordNonFatal(error, context: ["feature": "feynman", "stage": "load"])
+        }
+    }
+
+    func saveFeynmanAnswer(
+        insight: MemoryInsight,
+        question: FeynmanQuestion,
+        answerText: String
+    ) async -> Bool {
+        do {
+            _ = try await feynmanReflectionService.saveAnswer(
+                insight: insight,
+                question: question,
+                answerText: answerText
+            )
+            async let answersTask = feynmanReflectionService.loadAnswers(for: insight.id)
+            async let answerTextsTask = feynmanReflectionService.answerTexts(for: insight.id)
+            feynmanAnswersByInsightId[insight.id] = try await answersTask
+            feynmanAnswerTextsByInsightId[insight.id] = try await answerTextsTask
+            NotificationCenter.default.post(
+                name: .thoughtsDidChange,
+                object: nil,
+                userInfo: [ThoughtListReloadNotificationKey.lightweight: true]
+            )
+            return true
+        } catch {
+            feynmanErrorByInsightId[insight.id] = (error as? LocalizedError)?.errorDescription
+                ?? "Couldn't save your answer."
+            CrashReportingService.shared.recordNonFatal(error, context: ["feature": "feynman", "stage": "save"])
+            return false
+        }
+    }
+
+    func feynmanAnswer(for insightId: String, questionText: String) -> FeynmanAnswerRecord? {
+        feynmanAnswersByInsightId[insightId]?.first { $0.questionText == questionText }
+    }
+
+    func feynmanAnswerText(for insightId: String, questionText: String) -> String? {
+        feynmanAnswerTextsByInsightId[insightId]?[questionText]
+    }
+
+    private func prefetchFeynmanQuestions() {
+        for insight in insights {
+            Task { await loadFeynmanQuestions(for: insight) }
+        }
     }
 
     private func insightsAreStale(_ insights: [MemoryInsight]) -> Bool {

@@ -17,6 +17,10 @@ struct NeurolineMobileAppView: View {
                 MemoryStreamView()
             }
 
+            Tab("Intentions", systemImage: "flag.fill", value: .intentions) {
+                IntentionsMemoryOS()
+            }
+
             Tab("Reflection", systemImage: "sparkles", value: .reflection) {
                 ReflectionMemoryOS(onOpenSettings: {
                     withAnimation(.timingCurve(0.16, 1, 0.3, 1, duration: NeurolineTheme.Motion.pager)) {
@@ -87,6 +91,7 @@ struct NeurolineMobileAppView: View {
         switch screen {
         case .capture: label = "capture"
         case .timeline: label = "timeline"
+        case .intentions: label = "intentions"
         case .reflection: label = "reflection"
         case .settings: label = "settings"
         case .recall: label = "recall"
@@ -99,6 +104,7 @@ struct NeurolineMobileAppView: View {
 private enum MainScreen: Hashable {
     case capture
     case timeline
+    case intentions
     case reflection
     case settings
     case recall

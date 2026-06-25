@@ -25,6 +25,8 @@ final class AppServices {
     let noteImportParser: NoteImportParser
     let importService: ImportService
     let embeddingBackfillService: EmbeddingBackfillServiceProtocol
+    let feynmanReflectionService: FeynmanReflectionService
+    let intentionDetectionService: IntentionDetectionService
     #if DEBUG
     let embeddingDebugService: EmbeddingDebugService
     #endif
@@ -143,6 +145,21 @@ final class AppServices {
                 memoryLinkRepository: memoryLinkRepository,
                 memoryLinkingEngine: memoryLinkingEngine
             )
+            let feynmanRepository = SQLiteFeynmanReflectionRepository(dbQueue: database.dbQueue)
+            self.feynmanReflectionService = FeynmanReflectionService(
+                thoughtRepository: thoughtRepository,
+                memoryLinkRepository: memoryLinkRepository,
+                feynmanRepository: feynmanRepository,
+                thoughtEnrichmentEngine: thoughtEnrichmentEngine
+            )
+            let intentionRepository = SQLiteIntentionRepository(dbQueue: database.dbQueue)
+            self.intentionDetectionService = IntentionDetectionService(
+                thoughtRepository: thoughtRepository,
+                memoryLinkRepository: memoryLinkRepository,
+                intentionRepository: intentionRepository,
+                thoughtEnrichmentEngine: thoughtEnrichmentEngine
+            )
+            thoughtEnrichmentEngine.attachIntentionDetectionService(self.intentionDetectionService)
             Task.detached(priority: .utility) { [embeddingBackfillService, thoughtRepository, thoughtEnrichmentEngine] in
                 await embeddingBackfillService.backfillMissingEmbeddings(limit: 25)
                 let pending = (try? await thoughtRepository.fetchThoughtIdsPendingMemoryWork(limit: 20)) ?? []

@@ -253,7 +253,8 @@ struct ReflectionMemoryOS: View {
                 ReflectionInsightCard(
                     insight: insight,
                     variant: cardVariant(for: index),
-                    showBasedOnLabel: viewModel.totalCapturedThoughtCount >= 10
+                    showBasedOnLabel: viewModel.totalCapturedThoughtCount >= 10,
+                    viewModel: viewModel
                 )
                 .opacity(cardsVisible ? 1 : 0)
                 .offset(y: cardsVisible ? 0 : 10)
@@ -469,6 +470,7 @@ struct ReflectionInsightCard: View {
     let insight: MemoryInsight
     let variant: ReflectionCardVariant
     var showBasedOnLabel: Bool = true
+    var viewModel: ReflectionViewModel? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: NeurolineMemoryOS.Spacing.md) {
@@ -515,6 +517,10 @@ struct ReflectionInsightCard: View {
                         .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
                 }
                 .padding(.top, 2)
+            }
+
+            if let viewModel {
+                FeynmanGoDeeperSection(insight: insight, viewModel: viewModel)
             }
         }
         .padding(NeurolineMemoryOS.Spacing.xl)

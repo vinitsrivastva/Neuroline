@@ -27,6 +27,7 @@ final class ThoughtEnrichmentEngine {
     private let thoughtRepository: ThoughtRepository?
     private let classificationService: ThoughtClassificationService
     private let taggingService: ThoughtTaggingService
+    private var intentionDetectionService: IntentionDetectionService?
 
     init(
         embeddingService: LocalEmbeddingService,
@@ -42,6 +43,10 @@ final class ThoughtEnrichmentEngine {
         self.thoughtRepository = thoughtRepository
         self.classificationService = classificationService
         self.taggingService = taggingService
+    }
+
+    func attachIntentionDetectionService(_ service: IntentionDetectionService) {
+        intentionDetectionService = service
     }
 
     /// Enqueue full memory work off the caller’s actor; safe to call from `MainActor` views.
@@ -175,6 +180,10 @@ final class ThoughtEnrichmentEngine {
                 print("🧠 Thought metadata update skipped for id=\(thought.id), error=\(error.localizedDescription)")
                 #endif
             }
+        }
+
+        if let intentionDetectionService {
+            await intentionDetectionService.detectFromNewMemory(enrichedThought)
         }
 
         do {
