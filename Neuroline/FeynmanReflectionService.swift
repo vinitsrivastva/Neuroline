@@ -26,7 +26,7 @@ final class FeynmanReflectionService {
 
     func loadQuestions(for insight: MemoryInsight) async throws -> [FeynmanQuestion] {
         if let cached = try await feynmanRepository.fetchQuestions(forInsightId: insight.id),
-           !cached.isEmpty {
+           FeynmanQuestionValidation.isCompleteSet(cached) {
             return cached
         }
         return try await generateAndStoreQuestions(for: insight)
@@ -56,14 +56,14 @@ final class FeynmanReflectionService {
                 id: existing.answerThoughtId,
                 content: content,
                 type: .reflection,
-                tags: ["feynman", "go-deeper"]
+                tags: ["guided-reflection", "go-deeper"]
             )
         } else {
             savedThought = try await thoughtRepository.createThought(
                 content: content,
                 source: .text,
                 type: .reflection,
-                tags: ["feynman", "go-deeper"],
+                tags: ["guided-reflection", "go-deeper"],
                 summary: insight.title,
                 voiceNote: nil,
                 attachment: nil
@@ -77,7 +77,7 @@ final class FeynmanReflectionService {
                         id: UUID().uuidString,
                         sourceThoughtId: savedThought.id,
                         targetThoughtId: targetId,
-                        reason: "feynman reflection",
+                        reason: "guided reflection",
                         confidence: 0.85,
                         createdAt: now
                     )
@@ -113,11 +113,11 @@ final class FeynmanReflectionService {
             questions = FeynmanQuestionValidation.sanitize(generated)
             providerName = primaryProvider.providerName
             #if DEBUG
-            print("[Feynman] provider=\(providerName) questionCount=\(questions.count)")
+            print("[GuidedReflection] provider=\(providerName) questionCount=\(questions.count)")
             #endif
         } catch {
             #if DEBUG
-            print("[Feynman] primary_failed=\(error) falling_back=template")
+            print("[GuidedReflection] primary_failed=\(error) falling_back=template")
             #endif
             let generated = try await fallbackProvider.generateQuestions(from: input)
             questions = FeynmanQuestionValidation.sanitize(generated)

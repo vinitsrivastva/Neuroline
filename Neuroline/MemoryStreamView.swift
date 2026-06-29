@@ -12,6 +12,9 @@ struct MemoryStreamView: View {
     @State private var contentVisible = false
     @State private var activeFilter: StreamFilter = .all
     @State private var expandedSections: Set<String> = []
+    @State private var showIntentionsSheet = false
+    @State private var intentionsSheetDetent: PresentationDetent = .medium
+    @StateObject private var intentionsViewModel = IntentionsViewModel()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     // MARK: - Filter
@@ -113,7 +116,9 @@ struct MemoryStreamView: View {
         .onAppear { headerAppeared = true }
         .task {
             contentVisible = false
-            await viewModel.loadRecentThoughts(limit: 100)
+            async let thoughts: Void = viewModel.loadRecentThoughts(limit: 100)
+            async let intentions: Void = intentionsViewModel.loadOpenIntentions()
+            _ = await (thoughts, intentions)
             withAnimation(reduceMotion ? .none : .spring(response: 0.55, dampingFraction: 0.82)) {
                 contentVisible = true
             }
@@ -122,6 +127,7 @@ struct MemoryStreamView: View {
             let lightweight = (note.userInfo?[ThoughtListReloadNotificationKey.lightweight] as? Bool) ?? false
             Task {
                 await viewModel.loadRecentThoughts(limit: 100, showFullScreenLoader: !lightweight)
+                await intentionsViewModel.loadOpenIntentions()
                 if rc.config.featureTimelineSearchEnabled,
                    !viewModel.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     await viewModel.searchThoughts()
@@ -137,6 +143,16 @@ struct MemoryStreamView: View {
         .sheet(isPresented: $showImportSheet) {
             ImportNotesView()
         }
+        .sheet(isPresented: $showIntentionsSheet) {
+            IntentionsMemoryOS(viewModel: intentionsViewModel)
+                .presentationDetents([.medium, .large], selection: $intentionsSheetDetent)
+                .presentationDragIndicator(.visible)
+        }
+        .onChange(of: showIntentionsSheet) { _, isPresented in
+            if isPresented {
+                intentionsSheetDetent = .medium
+            }
+        }
     }
 
     // MARK: - Header
@@ -151,8 +167,40 @@ struct MemoryStreamView: View {
                     .font(NeurolineMemoryOS.Typography.body())
                     .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
             }
+
             Spacer()
+
+            intentionsToolbarButton
         }
+    }
+
+    private var intentionsToolbarButton: some View {
+        Button {
+            showIntentionsSheet = true
+        } label: {
+            ZStack(alignment: .topTrailing) {
+                Image(systemName: "flag.fill")
+                    .font(.neurolineRounded(14, weight: .semibold))
+                    .foregroundStyle(NeurolineMemoryOS.Colors.memoryBlue)
+                    .frame(width: 34, height: 34)
+                    .background(NeurolineMemoryOS.Colors.surfaceElevated)
+                    .clipShape(Circle())
+                    .overlay(
+                        Circle()
+                            .strokeBorder(NeurolineMemoryOS.Colors.borderSubtle, lineWidth: 1)
+                    )
+
+                if !intentionsViewModel.openIntentions.isEmpty {
+                    Circle()
+                        .fill(NeurolineMemoryOS.Colors.neuralViolet)
+                        .frame(width: 8, height: 8)
+                        .offset(x: 2, y: -2)
+                }
+            }
+        }
+        .buttonStyle(MemoryButtonStyle())
+        .accessibilityLabel("Intentions")
+        .accessibilityHint("Opens your open intentions")
     }
 
     // MARK: - Content Router

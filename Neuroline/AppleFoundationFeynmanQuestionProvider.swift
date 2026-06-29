@@ -8,7 +8,7 @@ final class AppleFoundationFeynmanQuestionProvider: FeynmanQuestionProvider {
 
     func generateQuestions(from input: FeynmanReflectionInput) async throws -> [FeynmanQuestion] {
         guard isAvailable else {
-            throw ReflectionProviderError.providerUnavailable("apple_feynman_unavailable")
+            throw ReflectionProviderError.providerUnavailable("apple_guided_reflection_unavailable")
         }
 
         #if canImport(FoundationModels)
@@ -18,13 +18,13 @@ final class AppleFoundationFeynmanQuestionProvider: FeynmanQuestionProvider {
             let response = try await session.respond(to: prompt)
             guard let questions = try parseQuestions(from: response.content),
                   FeynmanQuestionValidation.isValid(questions) else {
-                throw ReflectionProviderError.malformedOutput("apple_feynman_parse_failed")
+                throw ReflectionProviderError.malformedOutput("apple_guided_reflection_parse_failed")
             }
             return FeynmanQuestionValidation.sanitize(questions)
         }
         #endif
 
-        throw ReflectionProviderError.providerUnavailable("apple_feynman_unavailable")
+        throw ReflectionProviderError.providerUnavailable("apple_guided_reflection_unavailable")
     }
 
     private var isAvailable: Bool {
@@ -39,12 +39,13 @@ final class AppleFoundationFeynmanQuestionProvider: FeynmanQuestionProvider {
             "\(index + 1). \"\(text.replacingOccurrences(of: "\n", with: " "))\""
         }.joined(separator: "\n")
 
-        let relatedBlock = related.isEmpty
-            ? "None provided."
-            : related
+        let relatedBlock = related.isEmpty ? "None provided." : related
+        let categoryGuide = GuidedReflectionCategory.allCases.map { category in
+            "- \(category.rawValue): \(category.defaultQuestion)"
+        }.joined(separator: "\n")
 
         return """
-        You help someone understand their own memories more deeply using Feynman-style questions.
+        You guide someone through a short guided reflection on their own memory.
 
         Original memory:
         "\(input.memoryText.replacingOccurrences(of: "\n", with: " "))"
@@ -55,25 +56,23 @@ final class AppleFoundationFeynmanQuestionProvider: FeynmanQuestionProvider {
         Related memories:
         \(relatedBlock)
 
-        Write 3 to 5 follow-up questions that are:
-        - simple and direct
-        - personal (use "you")
-        - focused on understanding feelings, beliefs, and meaning
-        - not clinical or academic
-        - not repeating the reflection verbatim
+        Write exactly one personalized question for each category:
+        \(categoryGuide)
 
-        Good examples:
-        - Why do you think this mattered to you?
-        - Can you explain this feeling in simpler words?
-        - What belief is hidden inside this thought?
-        - What evidence supports this?
-        - What would you tell a friend in the same situation?
+        Rules:
+        - simple, direct, and personal (use "you")
+        - tailored to this specific memory and reflection
+        - not clinical, academic, or repetitive
+        - each question should feel like a natural next step in understanding
 
         Return only valid JSON:
         {
           "questions": [
-            "question one",
-            "question two"
+            { "category": "clarify", "text": "..." },
+            { "category": "emotion", "text": "..." },
+            { "category": "assumption", "text": "..." },
+            { "category": "reframe", "text": "..." },
+            { "category": "action", "text": "..." }
           ]
         }
         """
@@ -85,19 +84,45 @@ final class AppleFoundationFeynmanQuestionProvider: FeynmanQuestionProvider {
             return nil
         }
 
-        if let dto = try? JSONDecoder().decode(FeynmanQuestionsDTO.self, from: data) {
-            return dto.questions.map { FeynmanQuestion(text: $0) }
+        if let dto = try? JSONDecoder().decode(GuidedReflectionQuestionsDTO.self, from: data) {
+            return dto.questions.compactMap { item in
+                guard let category = GuidedReflectionCategory(rawValue: item.category.lowercased()),
+                      let text = FeynmanQuestionValidation.sanitizeText(item.text) else {
+                    return nil
+                }
+                return FeynmanQuestion(text: text, category: category)
+            }
+        }
+
+        if let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let items = root["questions"] as? [[String: Any]] {
+            return items.compactMap { item in
+                guard let categoryRaw = item["category"] as? String,
+                      let category = GuidedReflectionCategory(rawValue: categoryRaw.lowercased()),
+                      let text = item["text"] as? String,
+                      let sanitized = FeynmanQuestionValidation.sanitizeText(text) else {
+                    return nil
+                }
+                return FeynmanQuestion(text: sanitized, category: category)
+            }
         }
 
         if let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
            let items = root["questions"] as? [String] {
-            return items.map { FeynmanQuestion(text: $0) }
+            return zip(GuidedReflectionCategory.allCases, items).map { category, text in
+                FeynmanQuestion(text: text, category: category)
+            }
         }
 
         return nil
     }
 }
 
-private struct FeynmanQuestionsDTO: Decodable {
-    let questions: [String]
+private struct GuidedReflectionQuestionsDTO: Decodable {
+    struct Item: Decodable {
+        let category: String
+        let text: String
+    }
+
+    let questions: [Item]
 }

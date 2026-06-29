@@ -64,6 +64,16 @@ struct PrivacySettingsView: View {
                             }
                         }
 
+                        if EnhancedAIModelFeature.showsSettingsSection, isPro {
+                            settingsSection("Enhanced AI") {
+                                EnhancedAIModelSettingsCard(
+                                    manager: AppServices.shared.enhancedAIModelManager,
+                                    isPro: isPro,
+                                    onUpgrade: { showProSheet = true }
+                                )
+                            }
+                        }
+
                         settingsSection("Reminders & Notifications") {
                             remindersNotificationsCard
                         }

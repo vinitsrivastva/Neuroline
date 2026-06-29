@@ -176,8 +176,8 @@ final class ReflectionViewModel: ObservableObject {
             feynmanAnswersByInsightId[insightId] = answers
             feynmanAnswerTextsByInsightId[insightId] = answerTexts
         } catch {
-            feynmanErrorByInsightId[insightId] = "Couldn't load follow-up questions."
-            CrashReportingService.shared.recordNonFatal(error, context: ["feature": "feynman", "stage": "load"])
+            feynmanErrorByInsightId[insightId] = "Couldn't load guided reflection."
+            CrashReportingService.shared.recordNonFatal(error, context: ["feature": "guided-reflection", "stage": "load"])
         }
     }
 
@@ -205,7 +205,7 @@ final class ReflectionViewModel: ObservableObject {
         } catch {
             feynmanErrorByInsightId[insight.id] = (error as? LocalizedError)?.errorDescription
                 ?? "Couldn't save your answer."
-            CrashReportingService.shared.recordNonFatal(error, context: ["feature": "feynman", "stage": "save"])
+            CrashReportingService.shared.recordNonFatal(error, context: ["feature": "guided-reflection", "stage": "save"])
             return false
         }
     }

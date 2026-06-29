@@ -1,10 +1,17 @@
 import SwiftUI
 
 struct IntentionsMemoryOS: View {
-    @StateObject private var viewModel = IntentionsViewModel()
+    @ObservedObject var viewModel: IntentionsViewModel
+    var isSheetPresentation: Bool
+
     @StateObject private var appearanceManager = AppearanceManager.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var headerAppeared = false
+
+    init(viewModel: IntentionsViewModel, isSheetPresentation: Bool = true) {
+        self.viewModel = viewModel
+        self.isSheetPresentation = isSheetPresentation
+    }
 
     var body: some View {
         ZStack {
@@ -13,7 +20,7 @@ struct IntentionsMemoryOS: View {
             ScrollView(showsIndicators: false) {
                 LazyVStack(spacing: NeurolineMemoryOS.Spacing.lg) {
                     headerSection
-                        .padding(.top, NeurolineMemoryOS.Spacing.xl)
+                        .padding(.top, isSheetPresentation ? NeurolineMemoryOS.Spacing.md : NeurolineMemoryOS.Spacing.xl)
                         .padding(.horizontal, NeurolineMemoryOS.Spacing.xl)
                         .opacity(headerAppeared ? 1 : 0)
                         .offset(y: headerAppeared ? 0 : -12)

@@ -29,14 +29,19 @@ struct FeynmanGoDeeperSection: View {
     }
 
     private var header: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "arrow.down.right.circle.fill")
-                .font(.neurolineRounded(12, weight: .semibold))
-                .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet.opacity(0.85))
-            Text("Go Deeper")
-                .font(NeurolineMemoryOS.Typography.caption())
-                .foregroundStyle(NeurolineMemoryOS.Colors.textPrimary)
-            Spacer()
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                Image(systemName: "sparkles")
+                    .font(.neurolineRounded(12, weight: .semibold))
+                    .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet.opacity(0.85))
+                Text("Guided Reflection")
+                    .font(NeurolineMemoryOS.Typography.caption())
+                    .foregroundStyle(NeurolineMemoryOS.Colors.textPrimary)
+                Spacer()
+            }
+            Text("Go deeper into this memory")
+                .font(NeurolineMemoryOS.Typography.micro())
+                .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
         }
     }
 
@@ -45,7 +50,7 @@ struct FeynmanGoDeeperSection: View {
             ProgressView()
                 .controlSize(.small)
                 .tint(NeurolineMemoryOS.Colors.neuralViolet)
-            Text("Preparing questions…")
+            Text("Preparing guided reflection…")
                 .font(NeurolineMemoryOS.Typography.caption())
                 .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
         }
@@ -77,26 +82,32 @@ struct FeynmanGoDeeperSection: View {
                     }
                 }
             } label: {
-                HStack(alignment: .top, spacing: 10) {
-                    Image(systemName: savedAnswer != nil ? "checkmark.circle.fill" : "circle")
-                        .font(.neurolineRounded(14, weight: .semibold))
-                        .foregroundStyle(
-                            savedAnswer != nil
-                                ? NeurolineMemoryOS.Colors.memoryBlue
-                                : NeurolineMemoryOS.Colors.textTertiary
-                        )
-                        .padding(.top, 2)
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .top, spacing: 10) {
+                        Image(systemName: savedAnswer != nil ? "checkmark.circle.fill" : "circle")
+                            .font(.neurolineRounded(14, weight: .semibold))
+                            .foregroundStyle(
+                                savedAnswer != nil
+                                    ? NeurolineMemoryOS.Colors.memoryBlue
+                                    : NeurolineMemoryOS.Colors.textTertiary
+                            )
+                            .padding(.top, 2)
 
-                    Text(question.text)
-                        .font(NeurolineMemoryOS.Typography.body())
-                        .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
-                        .multilineTextAlignment(.leading)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        VStack(alignment: .leading, spacing: 6) {
+                            categoryChip(question.category)
 
-                    Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
-                        .font(.neurolineRounded(11, weight: .semibold))
-                        .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
-                        .padding(.top, 3)
+                            Text(question.text)
+                                .font(NeurolineMemoryOS.Typography.body())
+                                .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
+                                .multilineTextAlignment(.leading)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+
+                        Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
+                            .font(.neurolineRounded(11, weight: .semibold))
+                            .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
+                            .padding(.top, 3)
+                    }
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 10)
@@ -117,6 +128,26 @@ struct FeynmanGoDeeperSection: View {
             if isExpanded {
                 answerEditor(for: question, savedAnswer: savedAnswer, isSaving: isSaving)
             }
+        }
+    }
+
+    private func categoryChip(_ category: GuidedReflectionCategory) -> some View {
+        Text(category.displayName)
+            .font(NeurolineMemoryOS.Typography.micro())
+            .foregroundStyle(categoryColor(category))
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(categoryColor(category).opacity(0.10))
+            .clipShape(Capsule())
+    }
+
+    private func categoryColor(_ category: GuidedReflectionCategory) -> Color {
+        switch category {
+        case .clarify: return NeurolineMemoryOS.Colors.memoryBlue
+        case .emotion: return NeurolineMemoryOS.Colors.neuralViolet
+        case .assumption: return Color(red: 0.78, green: 0.55, blue: 0.28)
+        case .reframe: return Color(red: 0.35, green: 0.68, blue: 0.58)
+        case .action: return Color(red: 0.42, green: 0.58, blue: 0.88)
         }
     }
 

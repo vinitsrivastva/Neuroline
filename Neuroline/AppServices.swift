@@ -27,6 +27,7 @@ final class AppServices {
     let embeddingBackfillService: EmbeddingBackfillServiceProtocol
     let feynmanReflectionService: FeynmanReflectionService
     let intentionDetectionService: IntentionDetectionService
+    let enhancedAIModelManager: EnhancedAIModelManager
     #if DEBUG
     let embeddingDebugService: EmbeddingDebugService
     #endif
@@ -160,6 +161,7 @@ final class AppServices {
                 thoughtEnrichmentEngine: thoughtEnrichmentEngine
             )
             thoughtEnrichmentEngine.attachIntentionDetectionService(self.intentionDetectionService)
+            self.enhancedAIModelManager = EnhancedAIModelManager.shared
             Task.detached(priority: .utility) { [embeddingBackfillService, thoughtRepository, thoughtEnrichmentEngine] in
                 await embeddingBackfillService.backfillMissingEmbeddings(limit: 25)
                 let pending = (try? await thoughtRepository.fetchThoughtIdsPendingMemoryWork(limit: 20)) ?? []
