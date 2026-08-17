@@ -22,25 +22,41 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         window.makeKeyAndVisible()
 
         Task { @MainActor in
-            // Cold launches deliver the neuroline:// URL here — not always in openURLContexts.
-            if let url = connectionOptions.urlContexts.first?.url,
-               let payloadId = ShareImportDeepLink.payloadId(from: url) {
-                ShareImportCoordinator.shared.presentPayload(id: payloadId)
+            if let url = connectionOptions.urlContexts.first?.url {
+                if let payloadId = ShareImportDeepLink.payloadId(from: url) {
+                    ShareImportCoordinator.shared.presentPayload(id: payloadId)
+                } else if let thoughtId = ThoughtDeepLink.thoughtId(from: url) {
+                    NotificationRoutingStore.shared.handleThoughtOpen(
+                        id: thoughtId,
+                        action: ThoughtDeepLink.action(from: url)
+                    )
+                }
             }
-            if let response = connectionOptions.notificationResponse,
-               let payload = NotificationRoutePayload(userInfo: response.notification.request.content.userInfo) {
-                let isPro = UserDefaults.standard.bool(forKey: "neuroline.isPro")
-                NotificationRoutingStore.shared.handleNotificationPayload(payload, isPro: isPro)
+            if let response = connectionOptions.notificationResponse {
+                let userInfo = response.notification.request.content.userInfo
+                if let thoughtId = AppServices.shared.reminderNotificationService.thoughtId(from: userInfo) {
+                    NotificationRoutingStore.shared.handleThoughtOpen(id: thoughtId)
+                } else if let payload = NotificationRoutePayload(userInfo: userInfo) {
+                    let isPro = UserDefaults.standard.bool(forKey: "neuroline.isPro")
+                    NotificationRoutingStore.shared.handleNotificationPayload(payload, isPro: isPro)
+                }
             }
             ShareImportCoordinator.shared.consumeQueuedPayloadIfNeeded()
         }
     }
 
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
-        guard let url = URLContexts.first?.url,
-              let payloadId = ShareImportDeepLink.payloadId(from: url) else {
+        guard let url = URLContexts.first?.url else { return }
+        if let thoughtId = ThoughtDeepLink.thoughtId(from: url) {
+            Task { @MainActor in
+                NotificationRoutingStore.shared.handleThoughtOpen(
+                    id: thoughtId,
+                    action: ThoughtDeepLink.action(from: url)
+                )
+            }
             return
         }
+        guard let payloadId = ShareImportDeepLink.payloadId(from: url) else { return }
         Task { @MainActor in
             ShareImportCoordinator.shared.presentPayload(id: payloadId)
         }
@@ -58,6 +74,11 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         // Use this method to restart any tasks that were paused (or not yet started) when the scene was inactive.
         Task { @MainActor in
             ShareImportCoordinator.shared.consumeQueuedPayloadIfNeeded()
+            if let thoughtId = await AppServices.shared.thoughtRemindMeService.consumePendingRemindLater() {
+                NotificationRoutingStore.shared.handleThoughtOpen(id: thoughtId, action: "remind")
+            }
+            await AppServices.shared.thoughtRemindMeService.consumePendingCompletedLiveActivity()
+            await AppServices.shared.thoughtRemindMeService.reconcileLiveActivities()
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
                 ShareImportCoordinator.shared.consumeQueuedPayloadIfNeeded()
             }

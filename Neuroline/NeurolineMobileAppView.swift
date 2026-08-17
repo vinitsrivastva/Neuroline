@@ -74,6 +74,8 @@ struct NeurolineMobileAppView: View {
                     }
                 case .openFreePreview:
                     showNotificationPreview = true
+                case .openThought:
+                    selectedPage = .timeline
                 }
                 notificationRouting.clear()
             }

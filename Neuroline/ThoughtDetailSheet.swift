@@ -5,6 +5,7 @@ struct ThoughtDetailSheet: View {
     let thought: Thought
     let onThoughtChanged: (() -> Void)?
     let onDismiss: (() -> Void)?
+    let initiallyOpenRemindMe: Bool
     @StateObject private var viewModel: ThoughtDetailViewModel
     @StateObject private var appearanceManager = AppearanceManager.shared
     @Environment(\.dismiss) private var dismiss
@@ -14,11 +15,13 @@ struct ThoughtDetailSheet: View {
         thoughtRepository: ThoughtRepository = AppServices.shared.thoughtRepository,
         memoryLinkRepository: MemoryLinkRepository = AppServices.shared.memoryLinkRepository,
         onThoughtChanged: (() -> Void)? = nil,
-        onDismiss: (() -> Void)? = nil
+        onDismiss: (() -> Void)? = nil,
+        initiallyOpenRemindMe: Bool = false
     ) {
         self.thought = thought
         self.onThoughtChanged = onThoughtChanged
         self.onDismiss = onDismiss
+        self.initiallyOpenRemindMe = initiallyOpenRemindMe
         _viewModel = StateObject(
             wrappedValue: ThoughtDetailViewModel(
                 thought: thought,
@@ -167,6 +170,8 @@ struct ThoughtDetailSheet: View {
                                 .disabled(viewModel.isSavingEdit)
                             }
                         } else {
+                            remindMeAction
+
                             HStack(spacing: 10) {
                                 Button {
                                     viewModel.startEditing()
@@ -225,6 +230,15 @@ struct ThoughtDetailSheet: View {
             print("🧠 Opening thought detail id=\(viewModel.thought.id)")
             #endif
             await viewModel.loadLinkedMemories()
+            await viewModel.loadRemindMeState()
+            if initiallyOpenRemindMe {
+                viewModel.showRemindMeSheet = true
+            }
+        }
+        .sheet(isPresented: $viewModel.showRemindMeSheet) {
+            RemindMeSheet(thought: viewModel.thought, viewModel: viewModel)
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
         }
         .alert("Delete this thought?", isPresented: $viewModel.showDeleteConfirmation) {
             Button("Cancel", role: .cancel) {}
@@ -322,6 +336,42 @@ struct ThoughtDetailSheet: View {
         case .document: return "Document attachment"
         case .unknown: return "Attachment"
         }
+    }
+
+    private var remindMeAction: some View {
+        Button {
+            viewModel.showRemindMeSheet = true
+        } label: {
+            HStack(alignment: .center, spacing: 10) {
+                Image(systemName: viewModel.remindMeIcon)
+                    .font(.neurolineRounded(14, weight: .semibold))
+                    .foregroundStyle(NeurolineTheme.Colors.primary)
+                    .frame(width: 22)
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(viewModel.remindMeTitle)
+                        .font(.neurolineRounded(13, weight: .semibold))
+                        .foregroundStyle(NeurolineTheme.Colors.primary)
+
+                    ForEach(viewModel.remindMeStatusLines, id: \.self) { line in
+                        Text(line)
+                            .font(.neurolineRounded(11, weight: .medium))
+                            .foregroundStyle(NeurolineTheme.Colors.adaptiveTextSecondary)
+                    }
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.neurolineRounded(11, weight: .semibold))
+                    .foregroundStyle(NeurolineTheme.Colors.adaptiveTextMuted)
+            }
+            .padding(.vertical, 10)
+            .padding(.horizontal, 4)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(viewModel.remindMeTitle)
+        .accessibilityHint("Choose how Neuroline should bring this thought back")
+        .disabled(viewModel.isEditing)
     }
 
     private func displayType(_ type: ThoughtType) -> String {

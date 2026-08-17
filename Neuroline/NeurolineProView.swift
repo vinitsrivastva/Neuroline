@@ -514,20 +514,10 @@ struct NeurolineProView: View {
                                 .font(NeurolineMemoryOS.Typography.bodyMedium())
                                 .foregroundStyle(isSelected ? .white : NeurolineMemoryOS.Colors.textSecondary)
 
-                            if option == .yearly, let savings = vm.yearlySavingsLabel {
-                                Text(savings)
-                                    .font(NeurolineMemoryOS.Typography.micro())
-                                    .foregroundStyle(isSelected ? .white.opacity(0.9) : NeurolineMemoryOS.Colors.neuralViolet)
-                                    .padding(.horizontal, 7)
-                                    .padding(.vertical, 3)
-                                    .background(
-                                        Capsule().fill(
-                                            isSelected
-                                                ? Color.white.opacity(0.22)
-                                                : NeurolineMemoryOS.Colors.neuralViolet.opacity(0.10)
-                                        )
-                                    )
-                                    .transition(.opacity.combined(with: .scale(scale: 0.88)))
+                            if let intro = vm.introOffer(for: option) {
+                                billingCapsule(intro.shortBadge, isSelected: isSelected)
+                            } else if option == .yearly, let savings = vm.yearlySavingsLabel {
+                                billingCapsule(savings, isSelected: isSelected)
                             }
                         }
                         .padding(.vertical, 11)
@@ -535,11 +525,7 @@ struct NeurolineProView: View {
                     }
                 }
                 .buttonStyle(MemoryButtonStyle())
-                .accessibilityLabel(
-                    option == .yearly && vm.yearlySavingsLabel != nil
-                        ? "\(option.rawValue), \(vm.yearlySavingsLabel!)"
-                        : option.rawValue
-                )
+                .accessibilityLabel(billingAccessibilityLabel(for: option))
                 .accessibilityAddTraits(isSelected ? [.isSelected] : [])
             }
         }
@@ -551,10 +537,36 @@ struct NeurolineProView: View {
         )
     }
 
+    private func billingCapsule(_ text: String, isSelected: Bool) -> some View {
+        Text(text)
+            .font(NeurolineMemoryOS.Typography.micro())
+            .foregroundStyle(isSelected ? .white.opacity(0.9) : NeurolineMemoryOS.Colors.neuralViolet)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3)
+            .background(
+                Capsule().fill(
+                    isSelected
+                        ? Color.white.opacity(0.22)
+                        : NeurolineMemoryOS.Colors.neuralViolet.opacity(0.10)
+                )
+            )
+            .transition(.opacity.combined(with: .scale(scale: 0.88)))
+    }
+
+    private func billingAccessibilityLabel(for option: SubscriptionViewModel.BillingOption) -> String {
+        if let intro = vm.introOffer(for: option) {
+            return "\(option.rawValue), \(intro.headline)"
+        }
+        if option == .yearly, let savings = vm.yearlySavingsLabel {
+            return "\(option.rawValue), \(savings)"
+        }
+        return option.rawValue
+    }
+
     // MARK: - Price Display
 
     private var priceDisplay: some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 3) {
                 Text(priceValueForSelectedBilling)
                     .font(.custom("Manrope-Bold", size: 44))
@@ -565,17 +577,45 @@ struct NeurolineProView: View {
                     .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
                     .contentTransition(.opacity)
             }
-            .animation(reduceMotion ? .none : .easeInOut(duration: 0.22), value: vm.selectedBilling)
 
-            if vm.selectedBilling == .yearly, let note = vm.yearlyPerMonthNote {
+            if vm.selectedBilling == .yearly, vm.selectedIntroOffer == nil, let note = vm.yearlyPerMonthNote {
                 Text(note)
                     .font(NeurolineMemoryOS.Typography.caption())
                     .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
                     .transition(.opacity.combined(with: .move(edge: .top)))
             }
+
+            if let intro = vm.selectedIntroOffer {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(intro.headline)
+                        .font(NeurolineMemoryOS.Typography.cardTitle())
+                        .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet)
+                    Text(intro.detail)
+                        .font(NeurolineMemoryOS.Typography.caption())
+                        .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if vm.selectedBilling == .yearly, let note = vm.yearlyPerMonthNote {
+                        Text(note)
+                            .font(NeurolineMemoryOS.Typography.caption())
+                            .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(NeurolineMemoryOS.Colors.neuralViolet.opacity(0.08))
+                .overlay(
+                    RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.md, style: .continuous)
+                        .strokeBorder(NeurolineMemoryOS.Colors.neuralViolet.opacity(0.22), lineWidth: 1)
+                )
+                .clipShape(RoundedRectangle(cornerRadius: NeurolineMemoryOS.Radius.md, style: .continuous))
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("\(intro.headline). \(intro.detail)")
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .animation(reduceMotion ? .none : .easeInOut(duration: 0.22), value: vm.selectedBilling)
+        .animation(reduceMotion ? .none : .easeInOut(duration: 0.22), value: vm.selectedIntroOffer)
     }
 
     // MARK: - Pro Feature Row
@@ -804,7 +844,7 @@ struct NeurolineProView: View {
             .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
             .buttonStyle(.plain)
 
-            Text("Subscriptions renew automatically unless cancelled. Manage or cancel anytime in App Store settings.")
+            Text(renewalDisclosure)
                 .font(.neurolineRounded(9.5, weight: .regular))
                 .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary.opacity(0.6))
                 .multilineTextAlignment(.center)
@@ -895,6 +935,9 @@ struct NeurolineProView: View {
         if mode == .onboardingChoice, onboardingSelection == .free {
             return "Starts with the Free Starter plan"
         }
+        if let intro = vm.selectedIntroOffer {
+            return "Starts \(selectedSubscriptionTitle) at \(vm.currentDisplayPrice). \(intro.headline). \(intro.detail)"
+        }
         return "Starts \(selectedSubscriptionTitle) at \(vm.currentDisplayPrice)"
     }
 
@@ -920,6 +963,13 @@ struct NeurolineProView: View {
         case .monthly: return "/ month"
         case .yearly: return "/ year"
         }
+    }
+
+    private var renewalDisclosure: String {
+        if let intro = vm.selectedIntroOffer {
+            return "\(intro.headline.capitalized). \(intro.detail). Subscriptions renew automatically unless cancelled. Manage or cancel anytime in App Store settings."
+        }
+        return "Subscriptions renew automatically unless cancelled. Manage or cancel anytime in App Store settings."
     }
 
     private func handleCTATap() {

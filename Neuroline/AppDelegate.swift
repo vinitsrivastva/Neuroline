@@ -69,6 +69,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
         UNUserNotificationCenter.current().delegate = self
         Task { @MainActor in
+            AppServices.shared.reminderNotificationService.registerNotificationCategories()
             await NotificationManager.shared.rescheduleAllFromSettings()
         }
         return true
@@ -76,6 +77,15 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
     /// Share extensions open `neuroline://import?...` on the host process; some builds deliver it here instead of `SceneDelegate`.
     func application(_ application: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
+        if let thoughtId = ThoughtDeepLink.thoughtId(from: url) {
+            Task { @MainActor in
+                NotificationRoutingStore.shared.handleThoughtOpen(
+                    id: thoughtId,
+                    action: ThoughtDeepLink.action(from: url)
+                )
+            }
+            return true
+        }
         guard let payloadId = ShareImportDeepLink.payloadId(from: url) else { return false }
         Task { @MainActor in
             ShareImportCoordinator.shared.presentPayload(id: payloadId)
@@ -159,7 +169,20 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
         Task { @MainActor in
-            if let payload = NotificationRoutePayload(userInfo: response.notification.request.content.userInfo) {
+            let userInfo = response.notification.request.content.userInfo
+            let action = response.actionIdentifier
+            let thoughtId = AppServices.shared.reminderNotificationService.thoughtId(from: userInfo)
+
+            if let thoughtId {
+                switch action {
+                case ReminderNotificationService.doneActionIdentifier:
+                    await AppServices.shared.thoughtRemindMeService.handleDone(thoughtId: thoughtId)
+                case ReminderNotificationService.snoozeActionIdentifier:
+                    await AppServices.shared.thoughtRemindMeService.handleSnooze(thoughtId: thoughtId)
+                default:
+                    NotificationRoutingStore.shared.handleThoughtOpen(id: thoughtId)
+                }
+            } else if let payload = NotificationRoutePayload(userInfo: userInfo) {
                 let isPro = UserDefaults.standard.bool(forKey: "neuroline.isPro")
                 NotificationRoutingStore.shared.handleNotificationPayload(payload, isPro: isPro)
             }

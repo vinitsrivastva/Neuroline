@@ -47,6 +47,9 @@ final class SubscriptionViewModel: ObservableObject {
     var lifetimePrice: String = "$149.99"
     @Published var yearlySavingsLabel: String? = nil
     @Published var yearlyPerMonthNote: String? = nil
+    @Published var weeklyIntro: SubscriptionIntroOfferDisplay? = nil
+    @Published var monthlyIntro: SubscriptionIntroOfferDisplay? = nil
+    @Published var yearlyIntro: SubscriptionIntroOfferDisplay? = nil
     private var weeklyPackageIdentifier = "weekly"
     private var monthlyPackageIdentifier = "monthly"
     private var yearlyPackageIdentifier = "yearly"
@@ -62,6 +65,18 @@ final class SubscriptionViewModel: ObservableObject {
             return "\(monthlyPrice) / month"
         case .yearly:
             return "\(yearlyPrice) / year"
+        }
+    }
+
+    var selectedIntroOffer: SubscriptionIntroOfferDisplay? {
+        introOffer(for: selectedBilling)
+    }
+
+    func introOffer(for option: BillingOption) -> SubscriptionIntroOfferDisplay? {
+        switch option {
+        case .weekly: return weeklyIntro
+        case .monthly: return monthlyIntro
+        case .yearly: return yearlyIntro
         }
     }
 
@@ -179,13 +194,14 @@ final class SubscriptionViewModel: ObservableObject {
                 return
             }
 
-            if let weekly = resolvePackage(in: current.availablePackages, key: "weekly") {
-                weeklyPrice = weekly.storeProduct.localizedPriceString
-                weeklyPackageIdentifier = weekly.identifier
-            }
+            let weeklyPackage = resolvePackage(in: current.availablePackages, key: "weekly")
             let monthlyPackage = resolvePackage(in: current.availablePackages, key: "monthly")
             let yearlyPackage = resolvePackage(in: current.availablePackages, key: "yearly")
 
+            if let weekly = weeklyPackage {
+                weeklyPrice = weekly.storeProduct.localizedPriceString
+                weeklyPackageIdentifier = weekly.identifier
+            }
             if let monthly = monthlyPackage {
                 monthlyPrice = monthly.storeProduct.localizedPriceString
                 monthlyPackageIdentifier = monthly.identifier
@@ -200,6 +216,11 @@ final class SubscriptionViewModel: ObservableObject {
             }
 
             updateYearlyDerivedPricing(monthlyPackage: monthlyPackage, yearlyPackage: yearlyPackage)
+            await applyIntroductoryOffers(
+                weekly: weeklyPackage,
+                monthly: monthlyPackage,
+                yearly: yearlyPackage
+            )
         } catch {
             #if DEBUG
             logOfferingsFetchFailure(error)
@@ -251,6 +272,57 @@ final class SubscriptionViewModel: ObservableObject {
         }
     }
 
+    private func applyIntroductoryOffers(weekly: Package?, monthly: Package?, yearly: Package?) async {
+        let packages = [weekly, monthly, yearly].compactMap { $0 }
+        guard !packages.isEmpty else {
+            weeklyIntro = nil
+            monthlyIntro = nil
+            yearlyIntro = nil
+            return
+        }
+
+        let eligibility = await Purchases.shared.checkTrialOrIntroDiscountEligibility(packages: packages)
+        weeklyIntro = introDisplay(for: weekly, eligibility: eligibility, regularPriceLine: "\(weeklyPrice) / week")
+        monthlyIntro = introDisplay(for: monthly, eligibility: eligibility, regularPriceLine: "\(monthlyPrice) / month")
+        yearlyIntro = introDisplay(for: yearly, eligibility: eligibility, regularPriceLine: "\(yearlyPrice) / year")
+        #if DEBUG
+        logIntroOfferDiagnostics(weekly: weekly, monthly: monthly, yearly: yearly, eligibility: eligibility)
+        #endif
+    }
+
+    private func introDisplay(
+        for package: Package?,
+        eligibility: [Package: IntroEligibility],
+        regularPriceLine: String
+    ) -> SubscriptionIntroOfferDisplay? {
+        guard let package,
+              let discount = package.storeProduct.introductoryDiscount,
+              eligibility[package]?.status == .eligible else {
+            return nil
+        }
+        let unitCount = max(discount.subscriptionPeriod.value, 1) * max(discount.numberOfPeriods, 1)
+        let duration = SubscriptionPriceFormatting.durationPhrase(
+            unitCount: unitCount,
+            unitName: periodUnitName(discount.subscriptionPeriod.unit)
+        )
+        return SubscriptionPriceFormatting.introOffer(
+            isFreeTrial: discount.paymentMode == .freeTrial,
+            localizedIntroPrice: discount.localizedPriceString,
+            durationPhrase: duration,
+            regularPriceLine: regularPriceLine
+        )
+    }
+
+    private func periodUnitName(_ unit: SubscriptionPeriod.Unit) -> String {
+        switch unit {
+        case .day: return "day"
+        case .week: return "week"
+        case .month: return "month"
+        case .year: return "year"
+        @unknown default: return "period"
+        }
+    }
+
     private func purchase(packageIdentifier: String) async throws {
         let offerings = try await Purchases.shared.offerings()
         guard let current = offerings.current,
@@ -298,8 +370,37 @@ final class SubscriptionViewModel: ObservableObject {
                 return "\(package.identifier):\(productID)"
             }.joined(separator: ", ")
             print("[RevenueCat] offering=\(offeringID) packages=[\(packageDetails)]")
+            for package in offering.availablePackages {
+                let intro = package.storeProduct.introductoryDiscount
+                let introDescription: String
+                if let intro {
+                    introDescription = "mode=\(intro.paymentMode.rawValue) price=\(intro.localizedPriceString) periods=\(intro.numberOfPeriods) unit=\(intro.subscriptionPeriod.value)/\(intro.subscriptionPeriod.unit.rawValue)"
+                } else {
+                    introDescription = "none"
+                }
+                print("[RevenueCat] intro \(package.storeProduct.productIdentifier) \(introDescription)")
+            }
         }
         print("[RevenueCat] Diagnostics end")
+    }
+
+    private func logIntroOfferDiagnostics(
+        weekly: Package?,
+        monthly: Package?,
+        yearly: Package?,
+        eligibility: [Package: IntroEligibility]
+    ) {
+        func line(_ name: String, package: Package?) {
+            guard let package else {
+                print("[RevenueCat] intro_eligibility \(name)=missing_package")
+                return
+            }
+            let status = eligibility[package]?.status.description ?? "missing"
+            print("[RevenueCat] intro_eligibility \(name)=\(package.storeProduct.productIdentifier) status=\(status)")
+        }
+        line("weekly", package: weekly)
+        line("monthly", package: monthly)
+        line("yearly", package: yearly)
     }
 
     private func logOfferingsFetchFailure(_ error: Error) {

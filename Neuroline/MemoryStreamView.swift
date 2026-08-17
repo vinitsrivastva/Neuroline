@@ -7,6 +7,7 @@ struct MemoryStreamView: View {
     @StateObject private var appearanceManager = AppearanceManager.shared
     @ObservedObject private var rc = RemoteConfigService.shared
     @State private var selectedThought: Thought?
+    @State private var openRemindMeOnPresent = false
     @State private var showImportSheet = false
     @State private var headerAppeared = false
     @State private var contentVisible = false
@@ -15,6 +16,7 @@ struct MemoryStreamView: View {
     @State private var showIntentionsSheet = false
     @State private var intentionsSheetDetent: PresentationDetent = .medium
     @StateObject private var intentionsViewModel = IntentionsViewModel()
+    @ObservedObject private var notificationRouting = NotificationRoutingStore.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     // MARK: - Filter
@@ -134,10 +136,13 @@ struct MemoryStreamView: View {
                 }
             }
         }
-        .sheet(item: $selectedThought) { thought in
+        .sheet(item: $selectedThought, onDismiss: {
+            openRemindMeOnPresent = false
+        }) { thought in
             ThoughtDetailSheet(
                 thought: thought,
-                onThoughtChanged: { Task { await viewModel.loadRecentThoughts(limit: 100) } }
+                onThoughtChanged: { Task { await viewModel.loadRecentThoughts(limit: 100) } },
+                initiallyOpenRemindMe: openRemindMeOnPresent
             )
         }
         .sheet(isPresented: $showImportSheet) {
@@ -153,9 +158,36 @@ struct MemoryStreamView: View {
                 intentionsSheetDetent = .medium
             }
         }
+        .onChange(of: notificationRouting.pendingThoughtId) { _, thoughtId in
+            guard thoughtId != nil else { return }
+            Task { await openPendingThoughtIfNeeded() }
+        }
+        .task {
+            await openPendingThoughtIfNeeded()
+        }
     }
 
     // MARK: - Header
+
+    private func openPendingThoughtIfNeeded() async {
+        guard let pending = notificationRouting.consumePendingThoughtNavigation() else { return }
+        var thought = viewModel.visibleThoughts.first(where: { $0.id == pending.id })
+        if thought == nil {
+            thought = try? await AppServices.shared.thoughtRepository.fetchThought(id: pending.id)
+        }
+        guard let thought else { return }
+
+        if selectedThought?.id == thought.id, pending.openRemindMe {
+            selectedThought = nil
+            openRemindMeOnPresent = true
+            await Task.yield()
+            selectedThought = thought
+            return
+        }
+
+        openRemindMeOnPresent = pending.openRemindMe
+        selectedThought = thought
+    }
 
     private var streamHeader: some View {
         HStack(alignment: .center) {
@@ -281,7 +313,10 @@ struct MemoryStreamView: View {
             .padding(.bottom, NeurolineMemoryOS.Spacing.sm)
 
         ForEach(Array(displayed.enumerated()), id: \.element.id) { idx, thought in
-            Button { selectedThought = thought } label: {
+            Button {
+                openRemindMeOnPresent = false
+                selectedThought = thought
+            } label: {
                 MemoryCapsule(
                     thought: thought,
                     linkedCount: viewModel.linkedCount(for: thought.id)

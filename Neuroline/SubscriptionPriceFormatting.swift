@@ -1,5 +1,11 @@
 import Foundation
 
+struct SubscriptionIntroOfferDisplay: Equatable {
+    let headline: String
+    let detail: String
+    let shortBadge: String
+}
+
 /// Formats StoreKit/RevenueCat prices for display in the user's locale and currency.
 enum SubscriptionPriceFormatting {
     /// Divides yearly price by 12, rounds up for display, and formats in the product currency.
@@ -28,6 +34,34 @@ enum SubscriptionPriceFormatting {
         let rounded = roundDown(savingsPercent, fractionDigits: 0)
         let value = NSDecimalNumber(decimal: rounded).intValue
         return value >= 1 ? value : nil
+    }
+
+    static func introOffer(
+        isFreeTrial: Bool,
+        localizedIntroPrice: String,
+        durationPhrase: String,
+        regularPriceLine: String
+    ) -> SubscriptionIntroOfferDisplay {
+        if isFreeTrial {
+            return SubscriptionIntroOfferDisplay(
+                headline: "\(durationPhrase) free",
+                detail: "Then \(regularPriceLine)",
+                shortBadge: "Trial"
+            )
+        }
+        return SubscriptionIntroOfferDisplay(
+            headline: localizedIntroPrice,
+            detail: "\(durationPhrase), then \(regularPriceLine)",
+            shortBadge: "Intro"
+        )
+    }
+
+    static func durationPhrase(unitCount: Int, unitName: String) -> String {
+        let count = max(unitCount, 1)
+        if count == 1 {
+            return "1 \(unitName)"
+        }
+        return "\(count) \(unitName)s"
     }
 
     static func format(

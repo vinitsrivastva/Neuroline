@@ -313,6 +313,7 @@ final class SQLiteThoughtRepository: ThoughtRepository {
     }
 
     func deleteThought(id: String) async throws {
+        await AppServices.shared.thoughtRemindMeService.prepareForDeletedThought(id: id)
         if let existing = try await fetchThought(id: id), let rel = existing.attachmentLocalRelativePath {
             ThoughtAttachmentStorage.removeFileIfExists(relativePath: rel)
         }

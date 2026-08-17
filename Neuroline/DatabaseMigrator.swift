@@ -172,6 +172,67 @@ enum NeurolineDatabaseMigrator {
             )
         }
 
+        migrator.registerMigration("add_thought_remind_me_tables") { db in
+            try db.create(table: "thought_reminders") { table in
+                table.column("id", .text).primaryKey()
+                table.column("thought_id", .text).notNull().unique()
+                    .references("thoughts", onDelete: .cascade)
+                table.column("notification_id", .text).notNull()
+                table.column("scheduled_at", .integer).notNull()
+                table.column("priority", .text).notNull()
+                table.column("privacy_mode", .text).notNull()
+                table.column("created_at", .integer).notNull()
+                table.column("updated_at", .integer).notNull()
+            }
+
+            try db.create(
+                index: "idx_thought_reminders_scheduled_at",
+                on: "thought_reminders",
+                columns: ["scheduled_at"]
+            )
+
+            try db.create(table: "widget_pins") { table in
+                table.column("thought_id", .text).primaryKey()
+                    .references("thoughts", onDelete: .cascade)
+                table.column("pinned_at", .integer).notNull()
+            }
+
+            try db.create(
+                index: "idx_widget_pins_pinned_at",
+                on: "widget_pins",
+                columns: ["pinned_at"]
+            )
+        }
+
+        migrator.registerMigration("lock_screen_single_persistent_reminder") { db in
+            try db.alter(table: "widget_pins") { table in
+                table.add(column: "privacy_mode", .text)
+                    .notNull()
+                    .defaults(to: ReminderPrivacyMode.hideText.rawValue)
+            }
+
+            try db.execute(
+                sql: """
+                DELETE FROM widget_pins
+                WHERE thought_id NOT IN (
+                    SELECT thought_id FROM (
+                        SELECT thought_id FROM widget_pins ORDER BY pinned_at DESC LIMIT 1
+                    )
+                )
+                """
+            )
+        }
+
+        migrator.registerMigration("add_thought_live_reminders") { db in
+            try db.create(table: "thought_live_reminders") { table in
+                table.column("thought_id", .text).primaryKey()
+                    .references("thoughts", onDelete: .cascade)
+                table.column("activity_id", .text).notNull()
+                table.column("privacy_mode", .text).notNull()
+                table.column("started_at", .integer).notNull()
+            }
+        }
+
         return migrator
     }
 }
