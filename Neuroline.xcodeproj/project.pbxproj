@@ -27,6 +27,7 @@
 		EAB090122FA092000088 /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = EAB090112FA092000088 /* SwiftUI.framework */; };
 		EAB090142FA092000088 /* ActivityKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = EAB090132FA092000088 /* ActivityKit.framework */; };
 		EAB090152FA092000088 /* ActivityKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = EAB090132FA092000088 /* ActivityKit.framework */; };
+		FAC010012FA092000099 /* NeurolineKeyboard.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = FAC010002FA092000099 /* NeurolineKeyboard.appex */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -58,6 +59,13 @@
 			remoteGlobalIDString = EAB090042FA092000088;
 			remoteInfo = NeurolineWidget;
 		};
+		FAC010092FA092000099 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = B0DB14972FA08D1500F5CD75 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = FAC010042FA092000099;
+			remoteInfo = NeurolineKeyboard;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -81,6 +89,7 @@
 			files = (
 				EAA090092FA092000088 /* NeurolineShareExtension.appex in Embed Foundation Extensions */,
 				EAB090022FA092000088 /* NeurolineWidget.appex in Embed Foundation Extensions */,
+				FAC010012FA092000099 /* NeurolineKeyboard.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -102,6 +111,7 @@
 		EAB0900E2FA092000088 /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
 		EAB090112FA092000088 /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
 		EAB090132FA092000088 /* ActivityKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = ActivityKit.framework; path = System/Library/Frameworks/ActivityKit.framework; sourceTree = SDKROOT; };
+		FAC010002FA092000099 /* NeurolineKeyboard.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = NeurolineKeyboard.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -125,6 +135,13 @@
 				Info.plist,
 			);
 			target = EAB090042FA092000088 /* NeurolineWidget */;
+		};
+		FAC010062FA092000099 /* Exceptions for "NeurolineKeyboard" folder in "NeurolineKeyboard" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = FAC010042FA092000099 /* NeurolineKeyboard */;
 		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
@@ -166,6 +183,14 @@
 		EAB090162FA092000088 /* NeurolineActivity */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = NeurolineActivity;
+			sourceTree = "<group>";
+		};
+		FAC010052FA092000099 /* NeurolineKeyboard */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				FAC010062FA092000099 /* Exceptions for "NeurolineKeyboard" folder in "NeurolineKeyboard" target */,
+			);
+			path = NeurolineKeyboard;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -221,6 +246,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		FAC0100B2FA092000099 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -245,6 +277,7 @@
 				EAA090012FA092000088 /* NeurolineShareExtension */,
 				EAB090052FA092000088 /* NeurolineWidget */,
 				EAB090162FA092000088 /* NeurolineActivity */,
+				FAC010052FA092000099 /* NeurolineKeyboard */,
 				B9A201713CC4A10000F0AA11 /* Frameworks/llama.xcframework */,
 				B9A2016A3CC4A10000F0AA11 /* Frameworks/whisper.xcframework */,
 				B9A2016F3CC4A10000F0AA11 /* Models */,
@@ -261,6 +294,7 @@
 				B0DB14C22FA08D1600F5CD75 /* NeurolineUITests.xctest */,
 				EAA090022FA092000088 /* NeurolineShareExtension.appex */,
 				EAB090012FA092000088 /* NeurolineWidget.appex */,
+				FAC010002FA092000099 /* NeurolineKeyboard.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -293,6 +327,7 @@
 			dependencies = (
 				EAA0900F2FA092000088 /* PBXTargetDependency */,
 				EAB0900D2FA092000088 /* PBXTargetDependency */,
+				FAC0100F2FA092000099 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				B0DB14A12FA08D1500F5CD75 /* Neuroline */,
@@ -403,6 +438,28 @@
 			productReference = EAB090012FA092000088 /* NeurolineWidget.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		FAC010042FA092000099 /* NeurolineKeyboard */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = FAC010082FA092000099 /* Build configuration list for PBXNativeTarget "NeurolineKeyboard" */;
+			buildPhases = (
+				FAC0100A2FA092000099 /* Sources */,
+				FAC0100B2FA092000099 /* Frameworks */,
+				FAC0100C2FA092000099 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				FAC010052FA092000099 /* NeurolineKeyboard */,
+			);
+			name = NeurolineKeyboard;
+			packageProductDependencies = (
+			);
+			productName = NeurolineKeyboard;
+			productReference = FAC010002FA092000099 /* NeurolineKeyboard.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -428,6 +485,9 @@
 						CreatedOnToolsVersion = 26.0.1;
 					};
 					EAB090042FA092000088 = {
+						CreatedOnToolsVersion = 26.0.1;
+					};
+					FAC010042FA092000099 = {
 						CreatedOnToolsVersion = 26.0.1;
 					};
 				};
@@ -456,6 +516,7 @@
 				B0DB14C12FA08D1600F5CD75 /* NeurolineUITests */,
 				EAA091042FA092000088 /* NeurolineShareExtension */,
 				EAB090042FA092000088 /* NeurolineWidget */,
+				FAC010042FA092000099 /* NeurolineKeyboard */,
 			);
 		};
 /* End PBXProject section */
@@ -491,6 +552,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		EAB0900C2FA092000088 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FAC0100C2FA092000099 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -561,6 +629,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		FAC0100A2FA092000099 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -583,6 +658,11 @@
 			isa = PBXTargetDependency;
 			target = EAB090042FA092000088 /* NeurolineWidget */;
 			targetProxy = EAB090032FA092000088 /* PBXContainerItemProxy */;
+		};
+		FAC0100F2FA092000099 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = FAC010042FA092000099 /* NeurolineKeyboard */;
+			targetProxy = FAC010092FA092000099 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -1009,6 +1089,70 @@
 			};
 			name = Release;
 		};
+		FAC010072FA092000099 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = NeurolineKeyboard/NeurolineKeyboard.entitlements;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 32KCQS28R5;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = NeurolineKeyboard/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.1.1;
+				PRODUCT_BUNDLE_IDENTIFIER = app.neuroline.dev.keyboard;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				PROVISIONING_PROFILE_SPECIFIER = "";
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		FAC010102FA092000099 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = NeurolineKeyboard/NeurolineKeyboard.entitlements;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 32KCQS28R5;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = NeurolineKeyboard/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.1.1;
+				PRODUCT_BUNDLE_IDENTIFIER = app.neuroline.mobile.keyboard;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				PROVISIONING_PROFILE_SPECIFIER = "";
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -1062,6 +1206,15 @@
 			buildConfigurations = (
 				EAB090072FA092000088 /* Debug */,
 				EAB090082FA092000088 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		FAC010082FA092000099 /* Build configuration list for PBXNativeTarget "NeurolineKeyboard" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FAC010072FA092000099 /* Debug */,
+				FAC010102FA092000099 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

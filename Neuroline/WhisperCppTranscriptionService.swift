@@ -33,6 +33,7 @@ enum WhisperTranscriptionError: LocalizedError {
 actor WhisperCppTranscriptionService {
     private let bridge = WhisperCppBridge()
     private var modelLoaded = false
+    private var isTranscribing = false
 
     var isReady: Bool {
         modelLoaded
@@ -53,11 +54,18 @@ actor WhisperCppTranscriptionService {
         }
 
         modelLoaded = true
+#if DEBUG
+        print("Whisper model loaded: \(WhisperModelConfig.fileName).\(WhisperModelConfig.fileExtension)")
+        print("Whisper runtime model path: \(modelPath)")
+#endif
     }
 
     func transcribe(audioURL: URL) async throws -> WhisperTranscriptionOutput {
         try await prepare()
 
+        guard !isTranscribing else {
+            throw WhisperTranscriptionError.transcriptionFailed
+        }
         guard audioURL.isFileURL else {
             throw WhisperTranscriptionError.invalidAudioFile
         }
@@ -70,6 +78,9 @@ actor WhisperCppTranscriptionService {
         guard try Self.validateWavFile(at: audioURL) else {
             throw WhisperTranscriptionError.invalidAudioFile
         }
+
+        isTranscribing = true
+        defer { isTranscribing = false }
 
         let metrics = try await Task.detached(priority: .userInitiated) { [bridge] in
             bridge.transcribeAudioWithMetrics(atPath: path)
@@ -96,6 +107,7 @@ actor WhisperCppTranscriptionService {
     func unload() {
         bridge.releaseModel()
         modelLoaded = false
+        isTranscribing = false
     }
 
     private static func resolveBundledModelPath() throws -> String {

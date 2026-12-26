@@ -77,6 +77,9 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
     /// Share extensions open `neuroline://import?...` on the host process; some builds deliver it here instead of `SceneDelegate`.
     func application(_ application: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
+        if CaptureNavigationStore.shared.handleDeepLink(url) {
+            return true
+        }
         if let thoughtId = ThoughtDeepLink.thoughtId(from: url) {
             Task { @MainActor in
                 NotificationRoutingStore.shared.handleThoughtOpen(

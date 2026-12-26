@@ -6,3 +6,9 @@ DerivedDataBuild/
 
 # Ignore top-level hidden directories (e.g. .spm-cache, .tmp)
 .*/
+
+# Local model weights — not redistributed in git (see Models/README.md)
+Models/*.gguf
+Models/*.bin
+Models/*.mlmodelc/
+ModelsUnused/

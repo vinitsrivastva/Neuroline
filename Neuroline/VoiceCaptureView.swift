@@ -154,9 +154,9 @@ struct VoiceCaptureView: View {
         case .preparingModel:
             return "PREPARING"
         case .recording:
-            return "LISTENING"
+            return "RECORDING"
         case .transcribing:
-            return "TRANSCRIBING"
+            return viewModel.isSavingThought ? "SAVING" : "PROCESSING"
         case .transcribed:
             return "CAPTURED"
         case .failed:
@@ -173,9 +173,9 @@ struct VoiceCaptureView: View {
         case .preparingModel:
             return "Preparing private transcription..."
         case .recording:
-            return "Speak naturally. Neuroline is listening privately."
+            return "Recording…"
         case .transcribing:
-            return "Turning your voice into a private thought..."
+            return viewModel.isSavingThought ? "Saving thought…" : "Processing…"
         case .transcribed:
             return viewModel.transcriptText
         case let .failed(message):

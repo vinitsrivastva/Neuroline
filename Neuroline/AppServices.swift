@@ -175,6 +175,9 @@ final class AppServices {
             Task.detached(priority: .utility) { [thoughtRemindMeService] in
                 await thoughtRemindMeService.reconcileOnLaunch()
             }
+            Task.detached(priority: .utility) { [thoughtRepository] in
+                await Self.rebuildKeyboardIndex(thoughtRepository: thoughtRepository)
+            }
             Task.detached(priority: .utility) { [embeddingBackfillService, thoughtRepository, thoughtEnrichmentEngine] in
                 await embeddingBackfillService.backfillMissingEmbeddings(limit: 25)
                 let pending = (try? await thoughtRepository.fetchThoughtIdsPendingMemoryWork(limit: 20)) ?? []
@@ -231,5 +234,23 @@ final class AppServices {
         } catch {
             fatalError("Failed to initialize local SQLite database: \(error)")
         }
+    }
+
+    private static func rebuildKeyboardIndex(thoughtRepository: ThoughtRepository) async {
+        let captures = KeyboardIndexManager.shared.consumeCaptures()
+        for capture in captures {
+            _ = try? await thoughtRepository.createThought(
+                content: capture.text, source: .text, type: .thought,
+                tags: [], summary: nil, voiceNote: nil, attachment: nil
+            )
+        }
+
+        guard let thoughts = try? await thoughtRepository.fetchRecentThoughts(limit: 500) else { return }
+        let tuples = thoughts.map { t in
+            (id: t.id, content: t.content, summary: t.summary,
+             type: t.type.rawValue, source: t.source.rawValue,
+             tags: t.tags, createdAt: t.createdAt, updatedAt: t.updatedAt)
+        }
+        KeyboardIndexManager.shared.fullRebuild(thoughts: tuples)
     }
 }

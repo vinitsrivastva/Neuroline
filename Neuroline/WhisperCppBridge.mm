@@ -148,6 +148,14 @@
         pcmf32[(size_t)i] = (float)pcm[i] * scale;
     }
 
+#if DEBUG
+    NSLog(@"Recording duration: %.1f sec", (double)sampleCount / 16000.0);
+    NSLog(@"Input sample rate: %u", sampleRate);
+    NSLog(@"Whisper sample rate: 16000");
+    NSLog(@"Channels: %u", numChannels);
+    NSLog(@"Samples: %d", sampleCount);
+#endif
+
     struct whisper_full_params params = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
     params.print_realtime = false;
     params.print_progress = false;

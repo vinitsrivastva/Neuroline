@@ -119,7 +119,10 @@ struct VoiceCaptureMemoryOS: View {
         case .voice:
             if case .recording = viewModel.state { break }
             else if case .transcribing = viewModel.state { break }
-            else { viewModel.recordAgain() }
+            else {
+                viewModel.recordAgain()
+                Task { await viewModel.startRecording() }
+            }
         case .write:
             viewModel.typeInstead()
         }
@@ -154,7 +157,7 @@ struct VoiceCaptureMemoryOS: View {
         case .idle:                 return "Ready"
         case .requestingPermission: return "Checking"
         case .preparingModel:       return "Preparing"
-        case .recording:            return "Listening"
+        case .recording:            return "Recording"
         case .transcribing:         return viewModel.isSavingThought ? "Saving" : "Processing"
         case .transcribed:          return "Captured"
         case .failed:               return "Error"
@@ -296,7 +299,7 @@ struct VoiceCaptureMemoryOS: View {
                     Circle()
                         .fill(Color(red: 0.95, green: 0.26, blue: 0.26))
                         .frame(width: 8, height: 8)
-                    Text("Listening")
+                    Text("Recording…")
                         .font(NeurolineMemoryOS.Typography.bodyMedium())
                         .foregroundStyle(NeurolineMemoryOS.Colors.textPrimary)
                 }
@@ -304,16 +307,13 @@ struct VoiceCaptureMemoryOS: View {
                     .font(.neurolineRounded(32, weight: .medium))
                     .foregroundStyle(NeurolineMemoryOS.Colors.textPrimary)
                     .monospacedDigit()
-                Text("Private transcription when you stop")
-                    .font(NeurolineMemoryOS.Typography.caption())
-                    .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
             }
 
         case .transcribing:
             if viewModel.isSavingThought {
                 statusRow(icon: "checkmark.circle", text: "Saving to your memory…", spinner: true)
             } else {
-                statusRow(icon: "waveform", text: "Turning voice into a memory…", spinner: true)
+                statusRow(icon: "waveform", text: "Processing…", spinner: true)
             }
 
         case .transcribed:

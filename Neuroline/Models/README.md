@@ -1,7 +1,7 @@
-Place on-device whisper models here for app bundling.
+# Models
 
-MVP model:
-- `ggml-tiny.en.bin`
+Model weights are **not committed** to this repository.
 
-Optional later upgrade:
-- `ggml-base.en.bin`
+See the root [`Models/README.md`](../../Models/README.md) for the models used, their sources and checksums, and full setup instructions.
+
+Place the downloaded model files in the repository-root `Models/` folder (next to `Neuroline.xcodeproj`), not in this folder.

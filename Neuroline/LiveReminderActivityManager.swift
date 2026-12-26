@@ -35,7 +35,7 @@ final class LiveReminderActivityManager {
         let attributes = NeurolineReminderAttributes(thoughtId: thought.id)
         let state = NeurolineReminderAttributes.ContentState(
             title: presentation.title,
-            excerpt: presentation.excerpt
+            noteText: presentation.noteText
         )
         let content = ActivityContent(state: state, staleDate: nil)
         do {
@@ -53,7 +53,7 @@ final class LiveReminderActivityManager {
         )
         let state = NeurolineReminderAttributes.ContentState(
             title: presentation.title,
-            excerpt: presentation.excerpt
+            noteText: presentation.noteText
         )
         let content = ActivityContent(state: state, staleDate: nil)
         for activity in Activity<NeurolineReminderAttributes>.activities where activity.attributes.thoughtId == thought.id {

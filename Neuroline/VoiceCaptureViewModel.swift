@@ -139,6 +139,7 @@ final class VoiceCaptureViewModel: ObservableObject {
 
     func stopAndTranscribe() async {
         guard state == .recording else { return }
+        state = .transcribing
 
         let audioURL: URL
         do {
@@ -158,7 +159,6 @@ final class VoiceCaptureViewModel: ObservableObject {
             return
         }
 
-        state = .transcribing
         do {
             let output = try await whisperService.transcribe(audioURL: audioURL)
             let cleanedTranscript = output.text.trimmingCharacters(in: .whitespacesAndNewlines)

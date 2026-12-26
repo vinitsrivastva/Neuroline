@@ -78,6 +78,10 @@ struct PrivacySettingsView: View {
                             remindersNotificationsCard
                         }
 
+                        settingsSection("Neuroline Keyboard") {
+                            keyboardSettingsCard
+                        }
+
                         settingsSection("Data controls") {
                             dataControlsCard
                         }
@@ -362,6 +366,48 @@ struct PrivacySettingsView: View {
     }
 
     // MARK: - Data Controls Card
+
+    private var keyboardSettingsCard: some View {
+        memoryOSCard {
+            VStack(alignment: .leading, spacing: NeurolineMemoryOS.Spacing.md) {
+                Text("Recall your thoughts anywhere you type.")
+                    .font(NeurolineMemoryOS.Typography.caption())
+                    .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
+
+                HStack(spacing: NeurolineMemoryOS.Spacing.sm) {
+                    Image(systemName: "keyboard")
+                        .foregroundStyle(NeurolineMemoryOS.Colors.neuralViolet)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Neuroline Keyboard")
+                            .font(NeurolineMemoryOS.Typography.cardTitle())
+                            .foregroundStyle(NeurolineMemoryOS.Colors.textPrimary)
+                        Text(KeyboardIndexManager.shared.indexExists ? "Keyboard index ready" : "Open keyboard once to sync")
+                            .font(NeurolineMemoryOS.Typography.caption())
+                            .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
+                    }
+                    Spacer()
+                    Text("\(KeyboardIndexManager.shared.memoryCount) memories")
+                        .font(NeurolineMemoryOS.Typography.micro())
+                        .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
+                }
+
+                VStack(alignment: .leading, spacing: NeurolineMemoryOS.Spacing.xs) {
+                    Text("Setup instructions:")
+                        .font(NeurolineMemoryOS.Typography.caption())
+                        .foregroundStyle(NeurolineMemoryOS.Colors.textSecondary)
+                    Text("1. Open Settings → General → Keyboard")
+                        .font(NeurolineMemoryOS.Typography.caption())
+                        .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
+                    Text("2. Tap Keyboards → Add New Keyboard")
+                        .font(NeurolineMemoryOS.Typography.caption())
+                        .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
+                    Text("3. Select Neuroline")
+                        .font(NeurolineMemoryOS.Typography.caption())
+                        .foregroundStyle(NeurolineMemoryOS.Colors.textTertiary)
+                }
+            }
+        }
+    }
 
     private var dataControlsCard: some View {
         memoryOSCard {

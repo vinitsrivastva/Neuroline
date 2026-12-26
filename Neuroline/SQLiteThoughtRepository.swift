@@ -73,6 +73,13 @@ final class SQLiteThoughtRepository: ThoughtRepository {
             }
         }
 
+        KeyboardIndexManager.shared.syncThought(
+            id: thought.id, content: thought.content,
+            summary: thought.summary, type: thought.type.rawValue,
+            source: thought.source.rawValue, tags: thought.tags,
+            createdAt: thought.createdAt, updatedAt: thought.updatedAt
+        )
+
         return thought
     }
 
@@ -224,6 +231,12 @@ final class SQLiteThoughtRepository: ThoughtRepository {
                 ]
             )
         }
+        KeyboardIndexManager.shared.syncThought(
+            id: thought.id, content: thought.content,
+            summary: thought.summary, type: thought.type.rawValue,
+            source: thought.source.rawValue, tags: thought.tags,
+            createdAt: thought.createdAt, updatedAt: thought.updatedAt
+        )
     }
 
     func updateThought(
@@ -313,6 +326,7 @@ final class SQLiteThoughtRepository: ThoughtRepository {
     }
 
     func deleteThought(id: String) async throws {
+        KeyboardIndexManager.shared.removeThought(id: id)
         await AppServices.shared.thoughtRemindMeService.prepareForDeletedThought(id: id)
         if let existing = try await fetchThought(id: id), let rel = existing.attachmentLocalRelativePath {
             ThoughtAttachmentStorage.removeFileIfExists(relativePath: rel)

@@ -20,6 +20,7 @@ final class DataDeletionService {
             try db.execute(sql: "DELETE FROM thought_live_reminders")
             try db.execute(sql: "DELETE FROM thoughts")
         }
+        KeyboardIndexManager.shared.fullRebuild(thoughts: [])
         clearTemporaryVoiceFiles()
         NotificationCenter.default.post(name: .thoughtsDidChange, object: nil)
     }

@@ -32,12 +32,14 @@ struct NeurolineLiveActivity: Widget {
     }
 
     private func lockScreenView(_ context: ActivityViewContext<NeurolineReminderAttributes>) -> some View {
-        Text(context.state.title)
+        Text(context.state.noteText)
             .font(.system(size: 17, weight: .medium, design: .rounded))
             .foregroundStyle(.primary)
-            .lineLimit(2)
             .multilineTextAlignment(.leading)
+            .lineLimit(8)
+            .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .layoutPriority(1)
             .padding(.horizontal, 18)
             .padding(.vertical, 13)
             .activityBackgroundTint(Color.black.opacity(0.08))

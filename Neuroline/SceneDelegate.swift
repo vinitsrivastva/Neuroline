@@ -23,7 +23,9 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
         Task { @MainActor in
             if let url = connectionOptions.urlContexts.first?.url {
-                if let payloadId = ShareImportDeepLink.payloadId(from: url) {
+                if CaptureNavigationStore.shared.handleDeepLink(url) {
+                    // Capture tab + voice orb.
+                } else if let payloadId = ShareImportDeepLink.payloadId(from: url) {
                     ShareImportCoordinator.shared.presentPayload(id: payloadId)
                 } else if let thoughtId = ThoughtDeepLink.thoughtId(from: url) {
                     NotificationRoutingStore.shared.handleThoughtOpen(
@@ -42,11 +44,15 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
                 }
             }
             ShareImportCoordinator.shared.consumeQueuedPayloadIfNeeded()
+            CaptureNavigationStore.shared.consumePendingKeyboardCapture()
         }
     }
 
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
         guard let url = URLContexts.first?.url else { return }
+        if CaptureNavigationStore.shared.handleDeepLink(url) {
+            return
+        }
         if let thoughtId = ThoughtDeepLink.thoughtId(from: url) {
             Task { @MainActor in
                 NotificationRoutingStore.shared.handleThoughtOpen(
@@ -74,6 +80,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         // Use this method to restart any tasks that were paused (or not yet started) when the scene was inactive.
         Task { @MainActor in
             ShareImportCoordinator.shared.consumeQueuedPayloadIfNeeded()
+            CaptureNavigationStore.shared.consumePendingKeyboardCapture()
             if let thoughtId = await AppServices.shared.thoughtRemindMeService.consumePendingRemindLater() {
                 NotificationRoutingStore.shared.handleThoughtOpen(id: thoughtId, action: "remind")
             }
@@ -81,6 +88,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             await AppServices.shared.thoughtRemindMeService.reconcileLiveActivities()
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
                 ShareImportCoordinator.shared.consumeQueuedPayloadIfNeeded()
+                CaptureNavigationStore.shared.consumePendingKeyboardCapture()
             }
         }
     }

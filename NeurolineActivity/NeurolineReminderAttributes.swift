@@ -4,7 +4,32 @@ import ActivityKit
 struct NeurolineReminderAttributes: ActivityAttributes {
     struct ContentState: Codable, Hashable {
         var title: String
-        var excerpt: String
+        var noteText: String
+
+        enum CodingKeys: String, CodingKey {
+            case title, noteText, excerpt
+        }
+
+        init(title: String, noteText: String) {
+            self.title = title
+            self.noteText = noteText
+        }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            title = try container.decode(String.self, forKey: .title)
+            if let noteText = try container.decodeIfPresent(String.self, forKey: .noteText), !noteText.isEmpty {
+                self.noteText = noteText
+            } else {
+                noteText = try container.decodeIfPresent(String.self, forKey: .excerpt) ?? title
+            }
+        }
+
+        func encode(to encoder: Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(title, forKey: .title)
+            try container.encode(noteText, forKey: .noteText)
+        }
     }
 
     let thoughtId: String
@@ -64,12 +89,12 @@ enum LiveReminderActivityRuntime {
 }
 
 enum LiveReminderCopy {
-    static func presentation(content: String, isPrivate: Bool) -> (title: String, excerpt: String) {
+    static func presentation(content: String, isPrivate: Bool) -> (title: String, noteText: String) {
         if isPrivate {
             return ("Important thought", "Open Neuroline to view it.")
         }
-        let trimmed = content.trimmingCharacters(in: .whitespacesAndNewlines)
-        return (title(from: trimmed), excerpt(from: trimmed))
+        let noteText = content.trimmingCharacters(in: .whitespacesAndNewlines)
+        return (title(from: noteText), noteText)
     }
 
     static func title(from text: String, limit: Int = 48) -> String {
@@ -81,25 +106,6 @@ enum LiveReminderCopy {
         let end = compact.index(compact.startIndex, offsetBy: limit)
         var snippet = String(compact[..<end]).trimmingCharacters(in: .whitespacesAndNewlines)
         if let lastSpace = snippet.lastIndex(of: " "), snippet.count > 20 {
-            snippet = String(snippet[..<lastSpace])
-        }
-        return snippet + "…"
-    }
-
-    static func excerpt(from text: String, limit: Int = 90) -> String {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let title = title(from: trimmed)
-        var remainder = trimmed
-        if remainder.hasPrefix(title.replacingOccurrences(of: "…", with: "")) {
-            remainder = String(remainder.dropFirst(min(title.count, remainder.count))).trimmingCharacters(in: .whitespacesAndNewlines)
-            if remainder.hasPrefix(".") { remainder.removeFirst() }
-            remainder = remainder.trimmingCharacters(in: .whitespacesAndNewlines)
-        }
-        let source = remainder.isEmpty ? trimmed : remainder
-        guard source.count > limit else { return source }
-        let end = source.index(source.startIndex, offsetBy: limit)
-        var snippet = String(source[..<end]).trimmingCharacters(in: .whitespacesAndNewlines)
-        if let lastSpace = snippet.lastIndex(of: " "), snippet.count > 40 {
             snippet = String(snippet[..<lastSpace])
         }
         return snippet + "…"
