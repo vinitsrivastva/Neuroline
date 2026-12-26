@@ -12,3 +12,11 @@ Models/*.gguf
 Models/*.bin
 Models/*.mlmodelc/
 ModelsUnused/
+
+# Upstream checkouts used only to rebuild Frameworks/ (see Frameworks/README.md)
+ThirdParty/
+
+# macOS / Xcode local user state
+.DS_Store
+xcuserdata/
+*.xcuserstate
